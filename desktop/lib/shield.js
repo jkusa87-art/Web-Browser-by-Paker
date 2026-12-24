@@ -18,7 +18,8 @@ class Engine {
   generic(classes, ids, exceptions) { return JSON.parse(N.generic(this.h, JSON.stringify(classes), JSON.stringify(ids), JSON.stringify(exceptions))); }
 }
 /* Pobiera listy i składa oba silniki. get(url) -> tekst. */
-async function build(get, local) {
+async function build(once, local) {
+  const get = async (u, n = 3) => { try { return await once(u); } catch (e) { if (n < 2) throw e; await new Promise((r) => setTimeout(r, 4000)); return get(u, n - 1); } }; // serwer list bywa zajęty
   const fetchAll = (list) => Promise.all(list.map(async ([url, must, perm]) => {
     try { const s = await get(url); if (s.length > 4e7 || /^\s*</.test(s)) throw new Error('zła lista ' + url); return [L.prepare(s), perm]; } catch (e) { if (must) throw e; return ['', 0]; }
   }));

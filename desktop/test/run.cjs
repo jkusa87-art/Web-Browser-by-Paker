@@ -28,7 +28,7 @@ server.listen(0, '127.0.0.1', async () => {
     await app.whenReady(); const w = await wait(() => [...M.wins][0], 'okno'), ui = w.ui.webContents, js = (s) => ui.executeJavaScript(s), T = () => w.active;
     await wait(() => js('S.tabs.length===1&&!!document.querySelector(".home .logo")'), 'strona startowa'); ok('start, strona startowa'); await shot('1-start');
     T().go(U('strona.test')); const t = T(); await wait(() => t.title === 'Strona testowa' && !t.loading, 'strona'); const pg = (s) => t.wc.executeJavaScript(s);
-    assert.equal(t.blocked, 1); assert.equal(await pg('window.adLoaded===undefined'), true); assert.ok(!hits.some((h) => h.startsWith('ads.'))); ok('reklama zablokowana, licznik = 1');
+    await wait(() => t.blocked === 1, 'licznik'); assert.equal(await pg('window.adLoaded===undefined'), true); assert.ok(!hits.some((h) => h.startsWith('ads.'))); ok('reklama zablokowana, licznik = 1');
     assert.equal(await pg('typeof require+typeof process+typeof window.app+typeof window.paker+typeof window.pakerFolder'), 'undefined'.repeat(5)); ok('strona nie ma dostępu do programu'); assert.ok(!/Electron|paker/i.test(await pg('navigator.userAgent')), await pg('navigator.userAgent'));
     await pg('document.body.insertAdjacentHTML("beforeend","<div class=reklama>x</div>")'); await wait(() => pg('getComputedStyle(document.querySelector(".reklama")).display==="none"'), 'reguły kosmetyczne'); ok('puste miejsca po reklamach ukryte');
     assert.equal(await pg('window.wczesnie'), 1); ok('skrypty blokady działają przed skryptami strony (YouTube)'); const hid = (c) => pg(`getComputedStyle(document.querySelector("${c}")).display==="none"`); await wait(() => hid('.okno-cookie'), 'okno cookie');

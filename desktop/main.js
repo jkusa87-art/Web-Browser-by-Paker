@@ -101,8 +101,8 @@ class Tab {
     wc.on('page-favicon-updated', (e, list) => this.favicon(list));
     wc.on('did-start-loading', () => { this.loading = true; ch(); });
     wc.on('did-stop-loading', () => { this.loading = false; ch(); });
-    wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { this.going = d.url; ch(); } });
-    wc.on('did-navigate', (e, u) => { this.seen = true; this.url = u; this.page = ''; this.error = null; this.title = ''; this.icon = icons[A.host(u)] || ''; this.blocked = 0; this.going = ''; this.w.place(); this.remember(); ch(); });
+    wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { this.going = d.url; this.blocked = 0; ch(); } });
+    wc.on('did-navigate', (e, u) => { this.seen = true; this.url = u; this.page = ''; this.error = null; this.title = ''; this.icon = icons[A.host(u)] || ''; this.going = ''; this.w.place(); this.remember(); ch(); });
     wc.on('did-navigate-in-page', (e, u, main) => { if (main) { this.url = u; this.remember(); ch(); } });
     wc.on('did-fail-load', (e, code, desc, u, main) => {
       if (!main || code === -3) return; this.going = '';
