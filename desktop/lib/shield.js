@@ -15,14 +15,19 @@ const RESOURCES = 'https://raw.githubusercontent.com/ghostery/adblocker/master/p
 const CERT = 'https://hole.cert.pl/domains/v2/domains.txt';
 const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
 
+/* Reguł z opcjami, których silnik nie zna (np. header=, ipaddress=), nie wolno mu podawać: odczytuje je jako wzorzec
+   pasujący prawie do wszystkiego i blokuje zwykłe ramki, na przykład logowanie. */
+const UNKNOWN = /[$,]~?(header|ipaddress|responseheader|urlskip|uritransform|urltransform|replace|permissions|requestheader|message|reason|to|method|from|strict1p|strict3p|cname)(=|,|$)/;
+const usable = (line) => !line || /^[!\[]/.test(line) || /#[@?$%]*#/.test(line) || !(UNKNOWN.test(line) && (line[0] === '/' || line.startsWith('@@/') || /[$,](header|ipaddress|responseheader|urlskip|uritransform|urltransform|replace|permissions|requestheader)=/.test(line)));
 /* Pobiera listy i składa silnik. get(url) -> tekst. */
 async function build(get, polish) {
   const want = Object.values(LISTS).concat(polish ? [[POLISH, false]] : []);
   const got = await Promise.all(want.map(async ([url, must]) => {
     try { const s = await get(url); if (s.length < 200 || s.length > 3e7 || /^\s*</.test(s)) throw new Error('zła lista'); return s; } catch (e) { if (must) throw e; return ''; }
   }));
-  const engine = FiltersEngine.parse(got.join('\n'), { enableCompression: true });
+  const engine = FiltersEngine.parse(got.join('\n').split(/\r?\n/).filter(usable).join('\n'), { enableCompression: true });
   try { const r = await get(RESOURCES); JSON.parse(r); engine.updateResources(r, String(r.length) + r.slice(0, 40)); } catch { /* bez skryptów pomocniczych blokada też działa */ }
+  require('./check-filters')(engine);
   return engine;
 }
 
@@ -86,4 +91,4 @@ function create({ dir, fetchText, isOff, onBlocked, enabled }) {
   load();
   return { attach, cosmetics, phishing, refresh, date: () => date, certSize: () => cert.size };
 }
-module.exports = { create, build };
+module.exports = { create, build, usable };

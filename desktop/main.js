@@ -325,7 +325,7 @@ else {
   app.on('certificate-error', (e, wc, url, err, cert, cb) => { e.preventDefault(); cb(false); });
   app.whenReady().then(() => {
     lang = I18N.code(app.getLocale());
-    shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, isOff: siteOff, onBlocked: (id) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; t.w.changed(); } } });
+    shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
     openWindow({ urls: urlsFrom(process.argv), restore: true, priv: process.argv.includes('--private') });
     if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(() => shield.refresh(), 1500); setInterval(() => shield.refresh(), 3600e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); }
   });
