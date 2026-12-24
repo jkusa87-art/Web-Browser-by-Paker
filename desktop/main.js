@@ -2,9 +2,12 @@
 // Przeglądarka Internetowa by Paker – program na Windows i Linuksa (Electron, silnik Chromium).
 // Każda karta to osobny widok bez dostępu do programu. Interfejs (ui/) to jedyna strona, która może wydawać polecenia.
 const { app, BaseWindow, WebContentsView, Menu, clipboard, dialog, ipcMain, session, shell, net } = require('electron');
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), path = require('path'), { execFile } = require('child_process');
 const { pathToFileURL } = require('url');
-const A = require('./lib/address'), I18N = require('./ui/i18n');
+const A = require('./lib/address'), I18N = require('./ui/i18n'), G = require('./lib/guard'), F = require('./lib/family'), L = require('./lib/lists');
+
+// Złodzieje sesji uruchamiają przeglądarkę ofiary z otwartym portem debugowania i czytają z niej ciasteczka. Tu to nie zadziała.
+if (['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address', 'remote-allow-origins', 'inspect', 'inspect-brk', 'load-extension', 'disable-web-security'].some((x) => app.commandLine.hasSwitch(x))) { console.error('Niedozwolony przełącznik'); process.exit(3); }
 
 const TEST = process.env.PAKER_TEST_DIR; // testy: osobny folder danych
 if (TEST) { app.setPath('userData', TEST); app.setPath('desktop', TEST); }
@@ -12,9 +15,11 @@ const UI = pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href;
 const REPO = 'jkusa87-art/Web-Browser-by-Paker';
 const store = require('./lib/store')(app.getPath('userData'));
 const saveDir = require('./lib/paker-folder')('Przeglądarka Internetowa', 'Web Browser');
-const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0 };
+const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, family: false, familyAllow: [], familyBlock: [] };
 const cfg = store.get('settings', {}); for (const k in DEFAULTS) if (typeof cfg[k] !== typeof DEFAULTS[k]) cfg[k] = structuredClone(DEFAULTS[k]);
 const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {});
+const vaultFile = path.join(app.getPath('userData'), 'vault.json'), vault = require('./lib/vault')(vaultFile), VAULT = vault.exists(); // sejf włącza się przy starcie programu
+const family = F.create({ config: () => cfg });
 let lang = I18N.code(app.getLocale()), shield, updateTo = '', nextId = 1, quitting = false;
 const T = (k, v) => I18N.t(lang, k, v);
 const wins = new Set(), liveDownloads = new Map(), asks = new Map(), passed = new Set();
@@ -28,14 +33,47 @@ const tabOf = (id) => { for (const w of wins) for (const t of w.tabs) if (t.wcId
 const siteOff = (h) => { h = String(h || '').replace(/^www\./, ''); return cfg.off.some((x) => h === x || h.endsWith('.' + x)); };
 const isPage = (u) => /^(https?|file|view-source|blob|data|about):/i.test(u || '');
 
+/* ───── oszustwa i tryb rodzinny ───── */
+let cert = new Set(), threats = new Set(), guardDate = 0;
+const gfile = (n) => path.join(app.getPath('userData'), 'guard', n);
+const readList = (n) => { try { return fs.readFileSync(gfile(n), 'utf8'); } catch { return ''; } };
+function loadGuard() { const c = F.parse(readList('cert.txt')), t = [0, 1].flatMap((i) => F.parse(readList(`threat-${i}.txt`))); if (c.length) cert = new Set(c); if (t.length) threats = new Set(t); try { guardDate = fs.statSync(gfile('cert.txt')).mtimeMs; } catch { guardDate = 0; } if (cfg.family) family.load(F.LISTS.map((x, i) => readList(`family-${i}.txt`))); }
+async function refreshGuard(force) {
+  const want = [[L.CERT, 'cert.txt', 100]].concat(L.THREATS.map((u, i) => [u, `threat-${i}.txt`, 1000])); if (cfg.family) want.push(...F.LISTS.map((u, i) => [u, `family-${i}.txt`, 10])); fs.mkdirSync(gfile('.'), { recursive: true });
+  const due = want.filter(([, n]) => { try { return force || Date.now() - fs.statSync(gfile(n)).mtimeMs > (n === 'cert.txt' ? 1 : 12) * 3600e3; } catch { return true; } }); // lista CERT co godzinę: nowe strony oszustów żyją krótko
+  let got = 0; for (const [u, n, min] of due) try { const s = await fetchText(u); if (F.parse(s).length < min) throw new Error('za krótka lista'); fs.writeFileSync(gfile(n), s); got++; } catch (e) { console.warn('Lista', n, e.message); } if (got) loadGuard();
+}
+/* Powód zatrzymania strony albo null. Decyzja „otwórz mimo to” działa do zamknięcia programu i nie dotyczy trybu rodzinnego. */
+function danger(url) {
+  if (!/^https?:/i.test(url || '')) return null; if (family.blocked(url)) return { why: 'family' }; const h = A.host(url); if (!cfg.guard || passed.has(h)) return null;
+  if (F.has(cert, h)) return { why: 'cert' }; const a = G.address(url); if (a && a.official) return null; if (F.has(threats, h)) return { why: 'list' }; return a && a.kind === 'fake' ? { why: 'fake', name: a.name } : null;
+}
+function gate(d) { // ostatnia kontrola: obejmuje też Wstecz, przekierowania, ramki i pliki
+  const main = d.resourceType === 'mainFrame'; if (!main && !cfg.family && d.resourceType !== 'subFrame' && d.resourceType !== 'script' && d.resourceType !== 'other') return false;
+  const x = danger(d.url); if (!x) return false; if (main) { const t = tabOf(d.webContentsId); if (t) setImmediate(() => t.warn(d.url, x)); } return true;
+}
+async function parent(w, text) { // prosi o hasło rodzica
+  for (let bad = false; ; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + (text || T('Podaj hasło rodzica')), secret: true, yes: T('OK'), no: T('Anuluj') }); if (!r || typeof r !== 'object') return false; if (F.opens(cfg.familyPass, r.pass)) return true; }
+}
+/* „Fałszywa CAPTCHA”: strona wkłada do schowka polecenie i prosi, by wkleić je w oknie Win+R. Sprawdzamy schowek, gdy okno przeglądarki traci fokus. */
+let clipSeen = '', clipOk = '';
+const clipFocus = async () => { clipSeen = cfg.guard ? await clipboard.readText() : ''; };
+async function clipBlur(w) { if (!cfg.guard) return; const s = await clipboard.readText(); if (!s || s === clipSeen || s === clipOk || !G.command(s)) return; await clipboard.clear(); if (w.win.isDestroyed()) return; w.win.flashFrame(true); w.ask({ text: T('Skopiowano polecenie, które może przejąć komputer, więc usunęliśmy je ze schowka. Nie wklejaj go nigdzie, nawet jeśli strona o to prosi.') + '\n\n' + s.slice(0, 200), safe: true, yes: T('Rozumiem'), no: T('Znam to polecenie – przywróć') }).then((y) => { if (y === false) { clipOk = s; clipboard.writeText(s); } }); }
+
 /* ───── sesje ───── */
+const webSession = () => session.fromPartition(VAULT ? 'vault' : 'persist:web'); // z sejfem sesja istnieje tylko w pamięci
+let vaultDone = false, vaultTimer = 0; const saveVault = async () => { clearTimeout(vaultTimer); vaultTimer = 0; if (vault.unlocked()) vault.save(await vault.read(webSession())); };
 const ready = new WeakSet();
 function prepare(ses, priv) {
   if (ready.has(ses)) return ses; ready.add(ses);
   ses.setUserAgent(app.userAgentFallback);
   ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'preload-page.js') });
   shield.attach(ses);
-  ses.on('will-download', (e, item, wc) => startDownload(item, wc, priv));
+  ses.on('will-download', (e, item, wc) => {
+    const n = item.getFilename(), from = [...item.getURLChain(), item.getURL()].find((u) => danger(u)), kid = cfg.family && RISKY.test(n);
+    if (from || kid) { e.preventDefault(); say(from ? T('Zatrzymano niebezpieczne pobieranie: {n}', { n }) : T('Wyłączone w trybie rodzinnym') + ': ' + n, winOf(wc)); const t = wc && tabOf(wc.id); if (t) { t.going = ''; if (!t.seen) { t.url = ''; t.show('home'); } t.w.changed(); } return; }
+    startDownload(item, wc, priv);
+  });
   const AUTO = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'keyboardLock']);
   const NAMES = { geolocation: 'lokalizacja', notifications: 'powiadomienia', 'clipboard-read': 'schowek' };
   const perms = priv ? {} : cfg.perms;
@@ -82,6 +120,11 @@ function startDownload(item, wc, priv) {
 }
 function keepDownloads() { if (downloads.length > 300) downloads.length = 300; store.set('downloads', downloads.filter((d) => !d.priv && !liveDownloads.has(d.id))); }
 const publicDownloads = (priv) => downloads.filter((d) => priv || !d.priv).map((d) => ({ id: d.id, name: d.name, state: d.state, got: d.got, size: d.size, at: d.at, host: A.host(d.url) }));
+const publisher = (file) => new Promise((done) => { if (process.platform !== 'win32') return done(''); execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$s=Get-AuthenticodeSignature -LiteralPath $env:PAKER_FILE; if($s.Status -eq "Valid"){$s.SignerCertificate.GetNameInfo("SimpleName",$false)}'], { env: { ...process.env, PAKER_FILE: file }, timeout: 15000, windowsHide: true }, (e, out) => done(e ? '' : String(out).trim().slice(0, 120))); });
+async function openRisky(w, d) {
+  const lines = [d.name, G.disguised(d.name) ? T('Ten plik udaje dokument, a jest programem. Prawie na pewno jest niebezpieczny.') : '']; if (process.platform === 'win32' && /\.(exe|msi|dll|scr|ps1|cat|appx|msix)$/i.test(d.path)) { const p = await publisher(d.path); lines.push(p ? T('Wydawca: {n}', { n: p }) : T('Nieznany wydawca. Takie programy często kradną hasła i zalogowane konta.')); } if (d.url) lines.push(A.host(d.url));
+  if (await w.ask({ text: lines.filter(Boolean).join('\n') + '\n\n' + T('Ten plik może uruchomić program na komputerze. Otwórz go tylko, jeśli ufasz stronie, z której pochodzi.'), safe: true, yes: T('Anuluj'), no: T('Otwórz') }) === false) shell.openPath(d.path);
+}
 let dlTimer = 0;
 function tell(what, now) { if (what !== 'downloads') return; const go = () => { dlTimer = 0; for (const w of wins) w.send('downloads', publicDownloads(w.priv)); }; if (now) go(); else if (!dlTimer) dlTimer = setTimeout(go, 250); }
 const say = (text, w) => { for (const x of w ? [w] : wins) x.send('toast', text); };
@@ -101,17 +144,17 @@ class Tab {
     wc.on('page-favicon-updated', (e, list) => this.favicon(list));
     wc.on('did-start-loading', () => { this.loading = true; ch(); });
     wc.on('did-stop-loading', () => { this.loading = false; ch(); });
-    wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { this.going = d.url; this.blocked = 0; ch(); } });
+    wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { this.going = d.url; this.blocked = 0; this.signals = null; ch(); } });
     wc.on('did-navigate', (e, u) => { this.seen = true; this.url = u; this.page = ''; this.error = null; this.title = ''; this.icon = icons[A.host(u)] || ''; this.going = ''; this.w.place(); this.remember(); ch(); });
     wc.on('did-navigate-in-page', (e, u, main) => { if (main) { this.url = u; this.remember(); ch(); } });
     wc.on('did-fail-load', (e, code, desc, u, main) => {
-      if (!main || code === -3) return; this.going = '';
+      if (!main || code === -3 || (this.error && this.error.kind === 'danger')) return; this.going = '';
       if (this.upgraded === u && [-7, -21, -100, -101, -102, -104, -107, -109, -113, -118, -324].includes(code)) { this.upgraded = ''; wc.loadURL(u.replace(/^https:/, 'http:')).catch(() => {}); return; }
       this.error = { kind: code <= -200 && code > -300 ? 'cert' : 'load', code: desc || String(code), url: u }; this.url = u; this.page = ''; this.w.place(); ch();
     });
     wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit' || quitting) return; this.error = { kind: 'crash', code: d.reason, url: this.url }; this.w.place(); ch(); });
     const guard = (e, u, main) => {
-      if (/^https?:/i.test(u)) { if (main && shield.phishing(u) && !passed.has(A.host(u))) { e.preventDefault(); this.warn(u); } return; }
+      if (/^https?:/i.test(u)) { const x = main && danger(u); if (x) { e.preventDefault(); this.warn(u, x); } return; }
       if (/^(about|blob|data|view-source):/i.test(u)) return;
       e.preventDefault(); if (!/^file:/i.test(u)) this.external(u);
     };
@@ -121,7 +164,7 @@ class Tab {
     wc.on('will-prevent-unload', (e) => { const r = quitting ? 0 : dialog.showMessageBoxSync(this.w.win, { message: T('Opuścić tę stronę? Wpisane dane mogą przepaść.'), buttons: [T('Opuść'), T('Zostań')], defaultId: 1, cancelId: 1, noLink: true }); if (r === 0) e.preventDefault(); });
     wc.setWindowOpenHandler((d) => {
       if (!/^(https?:|about:blank|blob:)/i.test(d.url) && d.url) { if (!/^(file|data|javascript|chrome):/i.test(d.url)) this.external(d.url); return { action: 'deny' }; }
-      if (shield.phishing(d.url) && !passed.has(A.host(d.url))) { this.w.add({ url: d.url }); return { action: 'deny' }; }
+      if (danger(d.url)) { this.w.add({ url: d.url }); return { action: 'deny' }; }
       // karta zachowuje związek ze stroną, która ją otworzyła – potrzebne np. przy „Zaloguj się przez Google”
       return { action: 'allow', createWindow: (o) => { const t = new Tab(this.w); t.page = ''; this.w.tabs.splice(this.w.tabs.indexOf(this) + 1, 0, t); const c = t.make(o); if (d.disposition !== 'background-tab') this.w.select(t.id); ch(); return c; } };
     });
@@ -135,16 +178,20 @@ class Tab {
     wc.on('login', (e, details, auth, cb) => { e.preventDefault(); this.w.ask({ text: T('Logowanie do {n}', { n: auth.host }), login: true, yes: T('OK'), no: T('Anuluj') }).then((r) => (r && typeof r === 'object' ? cb(String(r.user || ''), String(r.pass || '')) : cb())); });
     wc.on('dom-ready', () => { if (cfg.consent === 'ask' || !cfg.adblock || !/^https?:/.test(wc.getURL()) || siteOff(A.host(wc.getURL()))) return; wc.executeJavaScript(CONSENT.replace('__MODE__', cfg.consent)).catch(() => {}); });
   }
-  warn(u) { this.error = { kind: 'danger', code: A.host(u), url: u }; this.page = ''; this.url = u; this.title = A.host(u); this.going = ''; this.w.place(); this.w.changed(); }
+  warn(u, x) { if (this.dead) return; if (this.wc) this.wc.stop(); this.error = { kind: 'danger', why: x.why, name: x.name || '', code: A.host(u), url: u }; this.page = ''; this.url = u; this.title = A.host(u); this.going = ''; this.signals = null; this.w.place(); this.w.changed(); }
+  judge(url, main, sig) { // sygnały ze strony i jej ramek (np. pole karty w ramce)
+    if (!cfg.guard || this.error || this.page || !sig || typeof sig !== 'object') return; const g = this.signals = this.signals || {}; for (const k of ['password', 'card', 'blik', 'pesel', 'phone', 'email']) if (sig[k]) g[k] = true; if (main) { g.text = String(sig.text || ''); g.title = String(sig.title || ''); }
+    const u = this.wc.getURL(); if (g.text === undefined || passed.has(A.host(u))) return; const x = G.page(u, g); if (x) { this.wc.setAudioMuted(true); this.warn(u, x); }
+  }
   async external(u) { if (this.asking || !/^[a-z][a-z0-9+.-]+:/i.test(u) || /^(javascript|file|data|chrome|devtools|ms-msdt|search-ms|ms-officecmd):/i.test(u)) return; this.asking = true; const yes = await this.w.ask({ text: T('Strona chce otworzyć inny program: {n}', { n: u.split(':')[0] }), yes: T('Otwórz'), no: T('Anuluj') }); this.asking = false; if (yes) shell.openExternal(u).catch(() => {}); }
   go(input) {
     const p = A.parse(input, cfg.engine); if (!p) return;
     this.lazy = ''; this.error = null; this.upgraded = p.upgraded ? p.url : ''; this.page = '';
-    if (shield.phishing(p.url) && !passed.has(A.host(p.url))) return this.warn(p.url);
+    const x = danger(p.url); if (x) return this.warn(p.url, x);
     this.going = p.url; if (!this.url) this.url = p.url; this.make().loadURL(p.url).catch(() => {}); this.w.place(); this.w.changed();
     if (this.w.active === this) this.wc.focus();
   }
-  wake() { if (this.lazy) { const u = this.lazy; this.lazy = ''; if (shield.phishing(u) && !passed.has(A.host(u))) this.warn(u); else this.make().loadURL(u).catch(() => {}); } }
+  wake() { if (this.lazy) { const u = this.lazy; this.lazy = ''; const x = danger(u); if (x) this.warn(u, x); else this.make().loadURL(u).catch(() => {}); } }
   show(page) { this.page = page; if (this.wc) { this.wc.stop(); this.wc.setAudioMuted(true); } this.w.place(); this.w.changed(); }
   setZoom(step) { if (!this.wc) return; this.zoom = step === 0 ? 0 : Math.max(-5, Math.min(7, this.wc.getZoomLevel() + step * 0.5)); this.wc.setZoomLevel(this.zoom); this.w.changed(); }
   async favicon(list) {
@@ -187,7 +234,7 @@ const CONSENT = fs.readFileSync(path.join(__dirname, 'lib', 'consent.js'), 'utf8
 class Win {
   constructor({ priv = false, bounds } = {}) {
     this.priv = priv; this.tabs = []; this.closed = []; this.rect = { x: 0, y: 132, width: 1280, height: 600 }; this.over = false; this.userFull = false;
-    this.ses = prepare(session.fromPartition(priv ? 'private-' + nextId++ : 'persist:web'), priv);
+    this.ses = prepare(priv ? session.fromPartition('private-' + nextId++) : webSession(), priv);
     this.win = new BaseWindow({ width: 1280, height: 820, minWidth: 480, minHeight: 420, ...bounds, title: I18N.APP[lang], backgroundColor: priv ? '#241b33' : '#eef1f6', icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true });
     this.ui = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload-ui.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
     this.ui.setBackgroundColor('#00000000'); this.win.contentView.addChildView(this.ui);
@@ -196,7 +243,7 @@ class Win {
     c.on('will-navigate', (e) => { if (e.url.split(/[?#]/)[0] !== UI) e.preventDefault(); }); c.on('before-input-event', (e, i) => keys(this, e, i));
     c.on('context-menu', (e, p) => { if (p.isEditable) Menu.buildFromTemplate([{ label: T('Wytnij'), role: 'cut' }, { label: T('Kopiuj'), role: 'copy' }, { label: T('Wklej'), role: 'paste' }, { label: T('Zaznacz wszystko'), role: 'selectAll' }]).popup({ window: this.win }); });
     c.loadURL(UI + (priv ? '?private=1' : ''));
-    this.win.on('resize', () => this.place()); this.win.on('enter-full-screen', () => this.place());
+    this.win.on('focus', clipFocus); this.win.on('blur', () => clipBlur(this)); this.win.on('resize', () => this.place()); this.win.on('enter-full-screen', () => this.place());
     this.win.on('leave-full-screen', () => { this.userFull = false; if (this.htmlFull && this.htmlFull.wc) this.htmlFull.wc.executeJavaScript('document.exitFullscreen&&document.exitFullscreen()').catch(() => {}); this.htmlFull = null; this.place(); this.changed(); });
     this.win.on('close', () => { if (!priv && [...wins].filter((w) => !w.priv).length === 1) saveSession(this); });
     this.win.on('closed', () => { wins.delete(this); for (const t of this.tabs) t.destroy(); for (const [id, a] of asks) if (a.w === this) { asks.delete(id); a.done(null); } if (!this.ui.webContents.isDestroyed()) this.ui.webContents.close({ waitForBeforeUnload: false }); if (priv) { this.ses.clearStorageData().catch(() => {}); for (let i = downloads.length; i--;) if (downloads[i].priv && ![...wins].some((w) => w.priv)) downloads.splice(i, 1); } if (!wins.size) app.quit(); });
@@ -228,12 +275,14 @@ class Win {
     const want = this.over && !full ? 'ui' : 'page'; if (this.top !== want) { this.top = want; this.win.contentView.addChildView(want === 'ui' || !a || !a.shown ? this.ui : a.view); }
   }
   changed() { if (this.timer) return; this.timer = setTimeout(() => { this.timer = 0; if (this.win.isDestroyed()) return; const a = this.active; this.win.setTitle((a && !a.page && a.title ? a.title + ' – ' : '') + I18N.APP[lang]); this.send('state', { tabs: this.tabs.map((t) => t.state()), active: this.activeId, full: this.userFull, blocked: cfg.blocked, adblock: cfg.adblock, canReopen: this.closed.length > 0 }); }, 30); }
-  ask(o) { return new Promise((done) => { if (this.win.isDestroyed()) return done(null); const id = nextId++; asks.set(id, { w: this, done }); this.send('ask', { id, ...o }); }); }
+  ask(o) { return new Promise((done) => { if (this.win.isDestroyed()) return done(null); const id = nextId++; asks.set(id, { w: this, done, o: { id, ...o } }); if (this.ready) this.send('ask', { id, ...o }); }); }
 }
-function saveSession(w) { store.set('session', cfg.restore ? w.tabs.filter((t) => /^https?:/.test(t.url)).map((t) => ({ url: t.url, title: t.title, on: t.id === w.activeId })) : []); }
+function saveSession(w) { if (VAULT && !vault.unlocked()) return; store.set('session', cfg.restore ? w.tabs.filter((t) => /^https?:/.test(t.url)).map((t) => ({ url: t.url, title: t.title, on: t.id === w.activeId })) : []); }
+function restoreTabs(w) { const s = cfg.restore ? store.get('session', []) : []; let on = null; for (const x of s.slice(0, 100)) if (x && /^https?:/.test(x.url)) { const t = w.add({ lazy: x.url, title: String(x.title || '') }); if (x.on) on = t; } return on || w.tabs.find((t) => t.lazy); }
 function openWindow({ priv = false, urls = [], restore = false } = {}) {
+  if (priv && cfg.family) { priv = false; say(T('Wyłączone w trybie rodzinnym')); if (!urls.length && wins.size) return [...wins][0]; }
   const w = new Win({ priv });
-  if (restore && !priv && cfg.restore) { const s = store.get('session', []); let on = null; for (const x of s.slice(0, 100)) if (x && /^https?:/.test(x.url)) { const t = w.add({ lazy: x.url, title: String(x.title || '') }); if (x.on) on = t; } if (w.tabs.length && !urls.length) w.select((on || w.tabs[0]).id); }
+  if (restore && !priv) { const on = restoreTabs(w); if (on && !urls.length) w.select(on.id); }
   for (const u of urls) w.add({ url: u }); if (!w.tabs.length) w.add({ page: 'home' });
   return w;
 }
@@ -263,7 +312,7 @@ function mark(w) { const t = w.active; if (!t || t.page || !/^https?:/.test(t.ur
 /* ───── polecenia interfejsu ───── */
 const pick = (x) => ({ url: x.url, title: x.title || A.host(x.url), t: x.t, icon: icons[A.host(x.url)] || '' });
 const COMMANDS = {
-  hello: (w, l) => { if (I18N.CODES.includes(l)) lang = l; w.changed(); return { engines: Object.fromEntries(Object.entries(A.ENGINES).map(([k, v]) => [k, v[0]])), cfg: publicCfg(), downloads: publicDownloads(w.priv), update: updateTo, version: app.getVersion() }; },
+  hello: (w, l) => { w.ready = true; setTimeout(() => { for (const a of asks.values()) if (a.w === w) w.send('ask', a.o); }, 0); if (I18N.CODES.includes(l)) lang = l; w.changed(); return { engines: Object.fromEntries(Object.entries(A.ENGINES).map(([k, v]) => [k, v[0]])), cfg: publicCfg(), downloads: publicDownloads(w.priv), update: updateTo, version: app.getVersion() }; },
   lang: (w, l) => { if (I18N.CODES.includes(l)) lang = l; for (const x of wins) x.changed(); },
   rect: (w, r) => { if (r && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k]) && r[k] >= 0 && r[k] < 20000)) { const z = w.ui.webContents.getZoomFactor(); w.rect = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v * z)])); w.place(); } },
   over: (w, on) => { w.over = !!on; w.place(); if (on) w.ui.webContents.focus(); },
@@ -280,36 +329,53 @@ const COMMANDS = {
   mark: (w) => mark(w), window: (w, priv) => { openWindow({ priv: !!priv }); }, full: (w) => toggleFull(w),
   print: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.print(); }, pdf: (w) => { if (w.active) return w.active.pdf(); }, devtools: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.openDevTools(); }, zoom: (w, s) => { if (w.active && [-1, 0, 1].includes(s)) w.active.setZoom(s); },
   find: (w, s, o) => { const t = w.active; if (!t || !t.wc) return; if (!s) t.wc.stopFindInPage('clearSelection'); else t.wc.findInPage(String(s).slice(0, 500), { forward: !o || o.forward !== false, findNext: !!(o && o.first) }); },
-  proceed: (w) => { const t = w.active; if (t && t.error && t.error.kind === 'danger') { passed.add(A.host(t.error.url)); t.go(t.error.url); } },
+  proceed: async (w) => { const t = w.active, e = t && t.error; if (!e || e.kind !== 'danger') return; const h = A.host(e.url); if (e.why === 'family') { if (!(await parent(w))) return; cfg.familyAllow = [...new Set([...cfg.familyAllow, h])]; store.save('settings'); } else if (cfg.family) { if (!(await parent(w))) return; passed.add(h); } else passed.add(h); if (t.error === e) t.go(e.url); },
+  guard: async (w, on) => { if (!on && cfg.family && !(await parent(w))) return publicCfg(); cfg.guard = !!on; store.save('settings'); return publicCfg(); },
+  family: async (w, on) => {
+    if (on && !cfg.family) { const r = await w.ask({ text: T('Ustal hasło rodzica. Tryb rodzinny blokuje pornografię, drastyczne nagrania i hazard, włącza bezpieczne wyszukiwanie i ograniczony YouTube oraz wyłącza okna prywatne i pobieranie programów. Żaden filtr nie zatrzyma wszystkiego.'), secret: true, twice: true, min: 4, yes: T('OK'), no: T('Anuluj') }); if (!r || !r.pass || r.pass.length < 4) return publicCfg(); cfg.familyPass = F.seal(r.pass); cfg.family = true; for (const x of [...wins]) if (x.priv) x.win.close(); store.save('settings'); loadGuard(); for (const x of wins) for (const t of x.tabs) { const d = !t.page && danger(t.url); if (d) t.warn(t.url, d); } refreshGuard().catch(() => {}); say(T('Gotowe'), w); }
+    else if (!on && cfg.family && (await parent(w))) { cfg.family = false; delete cfg.familyPass; store.save('settings'); say(T('Gotowe'), w); } return publicCfg();
+  },
+  vault: async (w, on) => {
+    if (on && !VAULT) { const r = await w.ask({ text: T('Zalogowane konta zostaną zaszyfrowane Twoim hasłem, więc skradziony plik nic nie da złodziejowi. Sejf nie zatrzyma wirusa, który działa w czasie przeglądania. Zapomnianego hasła nie da się odzyskać. Program uruchomi się ponownie.'), secret: true, twice: true, min: 8, yes: T('OK'), no: T('Anuluj') }); if (!r || !r.pass || r.pass.length < 8) return publicCfg(); const s = webSession(), list = await vault.read(s); await vault.create(r.pass); vault.save(list); await s.clearStorageData(); await s.clearCache(); await s.cookies.flushStore(); restart(); }
+    else if (!on && VAULT) { let list = null; for (let bad = false; !list; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło do sejfu logowania'), secret: true, yes: T('OK'), no: T('Anuluj') }); if (!r || typeof r !== 'object') return publicCfg(); list = await vault.open(r.pass); } if (vaultTimer) list = await vault.read(webSession()); const s = session.fromPartition('persist:web'); await vault.write(s, list); await s.cookies.flushStore(); vault.remove(); restart(); } return publicCfg();
+  },
   answer: (w, id, v) => { const a = asks.get(id); if (a && a.w === w) { asks.delete(id); a.done(v === true || v === false || v === null ? v : v && typeof v === 'object' ? { user: String(v.user || ''), pass: String(v.pass || '') } : null); } },
   suggest: (w, q) => { q = String(q || '').trim().toLowerCase(); if (!q) return []; const seen = new Set(), out = []; const words = q.split(/\s+/); for (const [list, star] of [[bookmarks, true], [w.priv ? [] : history, false]]) for (const x of list) { if (out.length >= 6) break; const s = (x.title + ' ' + x.url).toLowerCase(), key = x.url.replace(/[#/]+$/, ''); if (!seen.has(key) && words.every((v) => s.includes(v))) { seen.add(key); out.push({ ...pick(x), star }); } } return out; },
   home: (w) => { const n = new Map(); if (!w.priv) for (const x of history.slice(0, 3000)) { let o; try { o = new URL(x.url).origin; } catch { continue; } const e = n.get(o) || { url: o + '/', title: A.host(x.url), n: 0 }; e.n++; n.set(o, e); } return { marks: bookmarks.slice(0, 24).map(pick), top: [...n.values()].sort((a, b) => b.n - a.n).slice(0, 12).map(pick), blocked: cfg.blocked }; },
   bookmarks: () => bookmarks.map(pick), history: (w, q) => { q = String(q || '').toLowerCase(); return history.filter((x) => !q || (x.title + ' ' + x.url).toLowerCase().includes(q)).slice(0, 500).map(pick); },
-  unmark: (w, u) => { const i = bookmarks.findIndex((b) => b.url === u); if (i >= 0) bookmarks.splice(i, 1); store.save('bookmarks'); w.changed(); }, forget: (w, u, t) => { const i = history.findIndex((x) => x.url === u && x.t === t); if (i >= 0) history.splice(i, 1); store.save('history'); },
+  unmark: (w, u) => { const i = bookmarks.findIndex((b) => b.url === u); if (i >= 0) bookmarks.splice(i, 1); store.save('bookmarks'); w.changed(); }, forget: async (w, u, t) => { if (cfg.family && !(await parent(w))) return; const i = history.findIndex((x) => x.url === u && x.t === t); if (i >= 0) history.splice(i, 1); store.save('history'); },
   clear: async (w, what) => {
+    if (cfg.family && !(await parent(w))) return false;
     if (what === 'history') { history.length = 0; store.save('history'); const inUse = new Set(bookmarks.map((b) => A.host(b.url))); for (const k in icons) if (!inUse.has(k)) delete icons[k]; store.save('icons'); store.set('session', []); for (const x of wins) { x.closed = []; x.changed(); } }
-    if (what === 'cookies') { const s = session.fromPartition('persist:web'); await s.clearStorageData(); await s.clearCache(); await s.clearAuthCache(); }
+    if (what === 'cookies') { const s = webSession(); await s.clearStorageData(); await s.clearCache(); await s.clearAuthCache(); }
     return true;
   },
   download: (w, act, id) => {
     const i = downloads.findIndex((d) => d.id === id), d = downloads[i], l = liveDownloads.get(id); if (!d) return;
     if (act === 'pause' && l) l.item.pause(); if (act === 'resume' && l) l.item.resume(); if (act === 'cancel' && l) l.item.cancel();
     if (act === 'remove' && !l) { downloads.splice(i, 1); keepDownloads(); } if (act === 'folder') shell.showItemInFolder(d.path);
-    if (act === 'open' && d.state === 'done') { if (RISKY.test(d.path)) w.ask({ text: d.name + '\n' + T('Ten plik może uruchomić program na komputerze. Otwórz go tylko, jeśli ufasz stronie, z której pochodzi.'), yes: T('Otwórz'), no: T('Anuluj') }).then((y) => { if (y) shell.openPath(d.path); }); else shell.openPath(d.path); }
+    if (act === 'open' && d.state === 'done') { if (RISKY.test(d.path)) openRisky(w, d); else shell.openPath(d.path); }
     tell('downloads', true);
   },
-  cfg: (w, k, v) => { if (k === 'engine' && Object.hasOwn(A.ENGINES, v)) cfg.engine = v; if (k === 'consent' && ['reject', 'ask', 'accept'].includes(v)) cfg.consent = v; if ((k === 'adblock' || k === 'restore') && typeof v === 'boolean') cfg[k] = v; if (k === 'perm' && typeof v === 'string') delete cfg.perms[v]; store.save('settings'); for (const x of wins) x.changed(); return publicCfg(); },
-  site: (w, h, block) => { h = String(h || '').replace(/^www\./, '').toLowerCase(); if (!/^[\p{L}\p{N}.:[\]_-]+$/u.test(h)) return publicCfg(); cfg.off = block ? cfg.off.filter((x) => !(h === x || h.endsWith('.' + x))) : [...new Set([...cfg.off, h])]; store.save('settings'); const t = w.active; if (t && t.wc && !t.page && A.host(t.url) === h) t.wc.reload(); w.changed(); return publicCfg(); },
-  lists: async () => { await shield.refresh(true); return publicCfg(); },
+  cfg: async (w, k, v) => { if (k === 'adblock' && !v && cfg.family && !(await parent(w))) return publicCfg(); if (k === 'familyAllow' && typeof v === 'string' && (await parent(w))) cfg.familyAllow = cfg.familyAllow.filter((x) => x !== v); if (k === 'engine' && Object.hasOwn(A.ENGINES, v)) cfg.engine = v; if (k === 'consent' && ['reject', 'ask', 'accept'].includes(v)) cfg.consent = v; if ((k === 'adblock' || k === 'restore') && typeof v === 'boolean') cfg[k] = v; if (k === 'perm' && typeof v === 'string') delete cfg.perms[v]; store.save('settings'); for (const x of wins) x.changed(); return publicCfg(); },
+  site: async (w, h, block) => { if (!block && cfg.family && !(await parent(w))) return publicCfg(); h = String(h || '').replace(/^www\./, '').toLowerCase(); if (!/^[\p{L}\p{N}.:[\]_-]+$/u.test(h)) return publicCfg(); cfg.off = block ? cfg.off.filter((x) => !(h === x || h.endsWith('.' + x))) : [...new Set([...cfg.off, h])]; store.save('settings'); const t = w.active; if (t && t.wc && !t.page && A.host(t.url) === h) t.wc.reload(); w.changed(); return publicCfg(); },
+  lists: async () => { await Promise.all([shield.refresh(true), refreshGuard(true)]); return publicCfg(); },
   setDefault: () => { if (process.platform === 'win32') shell.openExternal('ms-settings:defaultapps?registeredAppMachine=' + encodeURIComponent('Web Browser by Paker')); else { app.setAsDefaultProtocolClient('http'); app.setAsDefaultProtocolClient('https'); say(T('Gotowe')); } },
 };
-const publicCfg = () => ({ engine: cfg.engine, adblock: cfg.adblock, consent: cfg.consent, restore: cfg.restore, off: cfg.off, perms: Object.keys(cfg.perms), lists: shield.date() });
+const publicCfg = () => ({ engine: cfg.engine, adblock: cfg.adblock, consent: cfg.consent, restore: cfg.restore, off: cfg.off, perms: Object.keys(cfg.perms), lists: shield.date(), guard: cfg.guard, family: cfg.family, familyAllow: cfg.familyAllow, vault: VAULT });
+function restart() { store.flushAll(); if (TEST) { app.emit('paker-restart'); return; } app.relaunch(); quitting = true; app.quit(); }
 ipcMain.handle('ui', (e, cmd, ...a) => { const w = [...wins].find((x) => x.ui.webContents === e.sender); if (!w || !e.senderFrame || e.senderFrame !== e.sender.mainFrame || e.senderFrame.url.split(/[?#]/)[0] !== UI || !Object.hasOwn(COMMANDS, cmd)) return null; return COMMANDS[cmd](w, ...a); });
 const pageFrame = (e) => { const f = e.senderFrame; return f && tabOf(e.sender.id) ? f : null; };
-ipcMain.on('shield-start', (e) => { let r = null; try { const f = pageFrame(e); if (f) r = shield.start(f.url, f === e.sender.mainFrame ? f.url : f.top && f.top.url); } catch (x) { console.warn('Blokada:', x.message); } e.returnValue = r; });
+ipcMain.on('shield-start', (e) => { let r = null; try { const f = pageFrame(e); if (f) { const main = f === e.sender.mainFrame; r = shield.start(f.url, main ? f.url : f.top && f.top.url) || { css: '', script: '', procedural: [], hide: [], skip: [] }; r.guard = cfg.guard; if (cfg.guard && main && /(^|\.)(facebook|instagram|x|twitter)\.com$/.test(A.host(f.url))) r.social = { ...G.social, label: T('Uwaga: tak wyglądają reklamy fałszywych inwestycji') }; } } catch (x) { console.warn('Blokada:', x.message); } e.returnValue = r; });
 ipcMain.handle('shield-dom', (e, dom) => { try { const f = pageFrame(e); return f ? shield.generic(f.url, f === e.sender.mainFrame ? f.url : f.top && f.top.url, dom) : ''; } catch { return ''; } });
 
+ipcMain.on('page-signals', (e, sig) => { const f = pageFrame(e), t = f && tabOf(e.sender.id); if (t) try { t.judge(f.url, f === e.sender.mainFrame, sig); } catch (x) { console.warn('Ocena strony:', x.message); } });
+
 /* ───── start ───── */
+async function unlock(w, urls) {
+  for (let bad = false; ; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło do sejfu logowania'), secret: true, yes: T('OK'), no: T('Bez logowania') }); if (!r || typeof r !== 'object') break; const list = await vault.open(r.pass); if (list) { await vault.write(w.ses, list); w.ses.cookies.on('changed', () => { if (!vaultTimer) vaultTimer = setTimeout(() => saveVault().catch(() => {}), 4000); }); break; } }
+  if (vault.unlocked()) { const on = restoreTabs(w); if (on) { const home = w.tabs.find((t) => t.page === 'home' && !t.url); w.select(on.id); if (home) w.close(home.id); } } for (const u of urls) w.add({ url: u });
+}
 const urlsFrom = (argv) => argv.slice(1).filter((a) => typeof a === 'string' && !a.startsWith('-')).map((a) => (/^https?:\/\//i.test(a) ? a : /\.(html?|pdf|svg|xhtml)$/i.test(a) && path.isAbsolute(a) && fs.existsSync(a) ? pathToFileURL(a).href : '')).filter(Boolean);
 async function fetchText(url) { const r = await session.fromPartition('filter-lists').fetch(url, { signal: AbortSignal.timeout(60000), credentials: 'omit', cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }
 async function checkUpdate() { try { const v = JSON.parse(await fetchText(`https://api.github.com/repos/${REPO}/releases/latest`)).tag_name.replace(/^v/, ''), n = (s) => s.split('.').reduce((a, x) => a * 1000 + (+x || 0), 0); if (/^\d+\.\d+\.\d+$/.test(v) && n(v) > n(app.getVersion())) { updateTo = v; for (const w of wins) w.send('update', v); } } catch { /* bez sieci */ } }
@@ -318,15 +384,16 @@ else {
   Menu.setApplicationMenu(null);
   app.on('second-instance', (e, argv) => { const u = urlsFrom(argv), w = [...wins].reverse().find((x) => !x.priv); if (argv.includes('--private')) return void openWindow({ priv: true, urls: u }); if (!w) return void openWindow({ urls: u }); if (w.win.isMinimized()) w.win.restore(); w.win.focus(); u.forEach((x) => w.add({ url: x })); if (!u.length) w.add(); });
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { quitting = true; const w = [...wins].reverse().find((x) => !x.priv); if (w) saveSession(w); store.flushAll(); });
+  app.on('before-quit', (e) => { quitting = true; if (vault.unlocked() && !vaultDone) { e.preventDefault(); saveVault().catch(() => {}).finally(() => { vaultDone = true; app.quit(); }); } const w = [...wins].reverse().find((x) => !x.priv); if (w) saveSession(w); store.flushAll(); });
   app.on('will-quit', () => { cfg.blocked = Math.round(cfg.blocked); store.save('settings'); store.flushAll(); });
   // Nieprawidłowy certyfikat zawsze zatrzymuje stronę – nie ma obejścia.
   app.on('certificate-error', (e, wc, url, err, cert, cb) => { e.preventDefault(); cb(false); });
   app.whenReady().then(() => {
     lang = I18N.code(app.getLocale());
-    shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
-    openWindow({ urls: urlsFrom(process.argv), restore: true, priv: process.argv.includes('--private') });
-    if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(() => shield.refresh(), 1500); setInterval(() => shield.refresh(), 3600e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); }
+    shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', gate, rewrite: (u) => family.safeUrl(u), headers: (u) => family.headers(u) || {}, isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
+    loadGuard(); const urls = urlsFrom(process.argv);
+    if (VAULT) unlock(openWindow(), urls); else openWindow({ urls, restore: true, priv: process.argv.includes('--private') });
+    if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1500); setInterval(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1800e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); }
   });
 }
-module.exports = { wins, openWindow, shield: () => shield, cfg, store };
+module.exports = { wins, openWindow, vault, saveVault, refreshGuard, danger, clipFocus, clipBlur, sizes: () => [cert.size, threats.size, family.size()], shield: () => shield, cfg, store };

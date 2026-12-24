@@ -1,10 +1,10 @@
-Pierwsza wersja testowa na Windows i Linuksa.
+Wersja testowa z ochroną przed oszustwami.
 
-- blokada reklam i śledzenia na otwartym silniku adblock-rust (używa go też Brave), z listami uBlock Origin, EasyList, Brave, AdGuard i polskimi, z licznikiem i wyłącznikiem dla pojedynczej strony
-- ostrzeżenia przed stronami z listy CERT Polska
-- karty, zakładki, historia, pobieranie, tryb prywatny, szukanie na stronie, druk i PDF
-- 14 języków, tryb jasny i ciemny
+- zatrzymuje strony oszustów (listy CERT Polska i HaGeZi) i rozpoznaje podrobione OLX, Allegro, InPost, banki i urzędy
+- rozpoznaje fałszywe inwestycje, także we wpisach na Facebooku, fałszywą pomoc techniczną i „fałszywą CAPTCHĘ”
+- usuwa ze schowka polecenia, które przejmują komputer
+- przed otwarciem pobranego programu pokazuje wydawcę i ostrzega przed nieznanym
+- sejf logowania: zalogowane konta zaszyfrowane Twoim hasłem (Ustawienia programu)
+- tryb rodzinny z hasłem rodzica (Ustawienia programu)
 
-Jeszcze bez: zapamiętywania haseł, importu z innych przeglądarek, rozszerzeń i filmów z DRM (Netflix itp.).
-
-Uwagi: pakersoft@gmail.com
+Żadna ochrona nie jest pełna. Uwagi: pakersoft@gmail.com

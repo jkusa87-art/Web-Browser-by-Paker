@@ -38,20 +38,17 @@ const TRACK = new Set('fbclid gclid gbraid wbraid gad_source msclkid mc_eid dcli
 function clean(u) { const i = u.indexOf('?'); if (i < 0) return u; const h = u.indexOf('#', i), q = u.slice(i + 1, h < 0 ? undefined : h).split('&'), k = q.filter((x) => !TRACK.has(x.split('=')[0])); return k.length === q.length ? u : u.slice(0, i) + (k.length ? '?' + k.join('&') : '') + (h < 0 ? '' : u.slice(h)); }
 const css = (list) => list.map((s) => s + '{display:none!important}').join('\n');
 
-function create({ dir, fetchText, isOff, onBlocked, enabled, cookies }) {
-  const own = path.join(dir, 'filters'), certFile = path.join(dir, 'cert.txt');
-  let set = null, date = 0, cert = new Set(), busy = null;
-  const setCert = (s) => { const x = s.split(/\r?\n/).map((l) => l.trim().toLowerCase()).filter((l) => l && !/[\s#/]/.test(l)); if (x.length > 100) cert = new Set(x); return x.length > 100; };
+function create({ dir, fetchText, isOff, onBlocked, enabled, cookies, gate, rewrite, headers }) {
+  const own = path.join(dir, 'filters');
+  let set = null, date = 0, busy = null;
   function load() {
     for (const d of [own, BUNDLED]) { try { set = loadSet(d); date = d === own ? fs.statSync(path.join(d, 'main.bin')).mtimeMs : 0; break; } catch { /* brak albo starszy format */ } }
     if (!set) set = { main: Engine.build([[fs.readFileSync(path.join(__dirname, 'adblock-baseline.txt'), 'utf8'), 0]]), cookies: Engine.build([['', 0]]) };
-    try { setCert(fs.readFileSync(certFile, 'utf8')); } catch { /* jeszcze nie pobrana */ }
   }
   function refresh(force) {
     if (busy) return busy;
     if (!force && Date.now() - date < 12 * 3600e3) return Promise.resolve(true);
     busy = (async () => {
-      try { const c = await fetchText(L.CERT); if (setCert(c)) fs.writeFileSync(certFile, c); } catch { /* spróbujemy później */ }
       try { const next = await build(fetchText, true); set = next; date = Date.now(); saveSet(own, next); return true; } catch (e) { console.warn('Listy filtrów:', String(e.message).slice(0, 300)); return false; }
     })().finally(() => { busy = null; });
     return busy;
@@ -65,6 +62,8 @@ function create({ dir, fetchText, isOff, onBlocked, enabled, cookies }) {
   function attach(ses) {
     const all = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] };
     ses.webRequest.onBeforeRequest(all, (d, cb) => {
+      if (gate(d)) return cb({ cancel: true }); // oszustwa i tryb rodzinny
+      if (d.resourceType === 'mainFrame') { const safe = rewrite(d.url); if (safe) return cb({ redirectURL: safe }); }
       if (!enabled()) return cb({}); let r;
       try {
         if (d.resourceType === 'mainFrame') { // tylko czyszczenie linków z parametrów śledzących
@@ -76,7 +75,7 @@ function create({ dir, fetchText, isOff, onBlocked, enabled, cookies }) {
       if (r.block) { onBlocked(d.webContentsId, d.url); return cb(r.redirect ? { redirectURL: r.redirect } : { cancel: true }); }
       cb(r.url && r.url !== d.url && d.method === 'GET' ? { redirectURL: r.url } : {});
     });
-    ses.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => cb({ requestHeaders: enabled() ? { ...d.requestHeaders, 'Sec-GPC': '1' } : d.requestHeaders })); // „nie sprzedawaj moich danych”, tak jak w Brave
+    ses.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => cb({ requestHeaders: { ...d.requestHeaders, ...(enabled() ? { 'Sec-GPC': '1' } : {}), ...headers(d.url) } })); // „nie sprzedawaj moich danych”, tak jak w Brave
     ses.webRequest.onHeadersReceived(all, (d, cb) => {
       if (!enabled() || (d.resourceType !== 'mainFrame' && d.resourceType !== 'subFrame')) return cb({});
       try {
@@ -99,8 +98,7 @@ function create({ dir, fetchText, isOff, onBlocked, enabled, cookies }) {
     const engines = [set.main, set.cookies]; for (let n = 0; n < (cookies() ? 2 : 1); n++) if (!dom.hide || dom.hide[n] !== false) out = out.concat(engines[n].generic(c, i, list(dom.skip && dom.skip[n])));
     return css(out);
   }
-  function phishing(url) { let h = hostOf(url).toLowerCase(); while (h.includes('.')) { if (cert.has(h)) return true; h = h.slice(h.indexOf('.') + 1); } return false; }
   load();
-  return { attach, start, generic, phishing, refresh, date: () => date, certSize: () => cert.size };
+  return { attach, start, generic, refresh, date: () => date };
 }
 module.exports = { create, clean, build, saveSet, Engine, BUNDLED };

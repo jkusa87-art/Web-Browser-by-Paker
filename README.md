@@ -15,7 +15,9 @@ Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego po
 
 ## Co potrafi
 - blokuje reklamy i skrypty śledzące otwartym silnikiem adblock-rust, z którego korzysta też Brave, z listami uBlock Origin, EasyList, Brave, AdGuard i polskimi (odświeżane same), z licznikiem i wyłącznikiem dla pojedynczej strony,
-- ostrzega przed stronami z listy ostrzeżeń CERT Polska,
+- **chroni przed oszustwami:** zatrzymuje strony z listy CERT Polska i list oszustów, rozpoznaje podrobione OLX, Allegro, InPost, banki i urzędy, fałszywe inwestycje, fałszywą pomoc techniczną i „fałszywą CAPTCHĘ”, a polecenie podrzucone do schowka usuwa,
+- **utrudnia kradzież sesji:** ostrzega przed programami od nieznanego wydawcy, nie pozwala czytać ciasteczek przez port debugowania i ma sejf logowania zaszyfrowany hasłem,
+- **tryb rodzinny z hasłem rodzica:** blokuje pornografię, drastyczne nagrania i hazard, włącza bezpieczne wyszukiwanie i ograniczony YouTube,
 - usuwa z linków parametry śledzące (np. `fbclid`, `gclid`) i wysyła stronom sygnał „nie sprzedawaj moich danych” (GPC),
 - sama odrzuca zbędne pliki cookie w okienkach zgody (można to zmienić),
 - karty, zakładki, historia, pobieranie, tryb prywatny, szukanie na stronie, drukowanie i zapis do PDF,
@@ -25,9 +27,9 @@ Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego po
 - zapamiętywania haseł, synchronizacji i importu z innych przeglądarek,
 - rozszerzeń,
 - filmów z zabezpieczeniem DRM (Netflix, Disney+, HBO Max, Prime Video),
-- ochrony Google Safe Browsing: przed oszustwami ostrzega lista CERT Polska i lista „badware” uBlock Origin, a to nie obejmuje wszystkich zagrożeń.
+- ochrony Google Safe Browsing (są za to listy CERT Polska i HaGeZi oraz własne rozpoznawanie oszustw).
 
-Żadna blokada nie usuwa wszystkich reklam. Do banku na razie lepiej używać dotychczasowej przeglądarki: to wersja testowa.
+Żadna ochrona nie jest pełna: nowe oszustwo może przejść, a wirus uruchomiony na komputerze może odczytać sesję z pamięci działającej przeglądarki. Tryb rodzinny działa tylko w tej przeglądarce; na komputerze dziecka warto dodać konto bez uprawnień administratora. Blokada nie usuwa wszystkich reklam. Do banku na razie lepiej używać dotychczasowej przeglądarki: to wersja testowa.
 
 ## Uwagi
 [Napisz albo nagraj wiadomość](https://pakersoft.com/feedback/index.html#app=web-browser&lang=pl) lub wyślij e-mail na pakersoft@gmail.com.

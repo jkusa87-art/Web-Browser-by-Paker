@@ -8,9 +8,9 @@
 
 Download: [Windows 10 / 11](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Windows.exe) · [Linux](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Linux.AppImage)
 
-**Has:** ad and tracker blocking (the open-source adblock-rust engine, also used by Brave, with uBlock Origin, EasyList, Brave, AdGuard and Polish lists) with a counter and a per-site switch, CERT Polska scam warnings, automatic rejection of non-essential cookies, tabs, bookmarks, history, downloads, private mode, find in page, print and PDF, 14 languages, light and dark mode.
+**Has:** ad and tracker blocking (the open-source adblock-rust engine, also used by Brave, with uBlock Origin, EasyList, Brave, AdGuard and Polish lists) with a counter and a per-site switch, scam protection (CERT Polska and HaGeZi lists, look-alike sites, fake investments, fake CAPTCHA and tech support), a password-encrypted sign-in vault, family mode with a parent password, automatic rejection of non-essential cookies, tabs, bookmarks, history, downloads, private mode, find in page, print and PDF, 14 languages, light and dark mode.
 
-**Not yet:** password manager, sync, import, extensions, DRM video (Netflix etc.), Google Safe Browsing. No blocker removes every ad. This is a test version: keep using your current browser for banking.
+**Not yet:** password manager, sync, import, extensions, DRM video (Netflix etc.), Google Safe Browsing. No protection is complete: new scams can slip through, and malware running on your computer can read a live session from memory. Not every ad is removed. This is a test version: keep using your current browser for banking.
 
 Feedback: [form](https://pakersoft.com/feedback/index.html#app=web-browser&lang=en) or pakersoft@gmail.com.
 

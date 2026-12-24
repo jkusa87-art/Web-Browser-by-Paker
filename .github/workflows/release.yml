@@ -32,6 +32,10 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick
       - name: Testy programu
         run: node test/unit.cjs && mkdir -p ../shots && SHOTS=$PWD/../shots xvfb-run -a -s "-screen 0 1300x900x24" npx electron --no-sandbox test/run.cjs --lang=pl
+      - name: Test sejfu i list ostrzeżeń
+        run: |
+          export VAULT_DIR=$(mktemp -d); for i in 1 2; do xvfb-run -a npx electron --no-sandbox test/vault.cjs --lang=pl; done
+          node test/lists.cjs
       - run: npm run dist -- --publish never
       - name: Uruchomienie gotowego AppImage
         run: |
@@ -94,6 +98,7 @@ jobs:
           $a = Start-Process $exe -PassThru; $ok = $false
           for ($i=0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 500; $a.Refresh(); if ($a.HasExited) { throw "program się zamknął" }; if ($a.MainWindowTitle -like '*by Paker') { $ok = $true; break } }
           if (!$ok) { throw "brak okna" }; Start-Sleep 3; [void]$a.CloseMainWindow(); if (!$a.WaitForExit(20000)) { throw "nie zamyka się" }; Write-Host "Okno: OK, kod $($a.ExitCode)"
+          $d = Start-Process $exe -ArgumentList '--remote-debugging-port=9333' -PassThru; if (!$d.WaitForExit(15000)) { $d.Kill(); throw "port debugowania otwarty" }; Write-Host "Port debugowania: odrzucony"
           $desk = [Environment]::GetFolderPath('DesktopDirectory'); $sh = New-Object -ComObject WScript.Shell
           $l = $sh.CreateShortcut("$desk\Moja przegladarka.lnk"); $l.TargetPath = $exe; $l.Save(); $l = $sh.CreateShortcut("$desk\Obcy.lnk"); $l.TargetPath = "$env:WINDIR\notepad.exe"; $l.Save()
           $p = Start-Process (Join-Path $dir 'Odinstaluj.exe') -ArgumentList '/S' -Wait -PassThru; Start-Sleep 6
