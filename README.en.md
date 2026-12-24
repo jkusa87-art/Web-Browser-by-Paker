@@ -1,0 +1,17 @@
+<p align="center"><img src="desktop/build/icon.png" width="128" alt=""></p>
+
+# Web Browser by Paker (test version)
+
+[🇵🇱 Polski](README.md) | 🇬🇧 English
+
+**The web without annoying ads.** A Chromium-based browser with a built-in ad blocker. No account.
+
+Download: [Windows 10 / 11](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Windows.exe) · [Linux](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Linux.AppImage)
+
+**Has:** ad and tracker blocking (uBlock Origin and EasyList lists) with a counter and a per-site switch, CERT Polska scam warnings, automatic rejection of non-essential cookies, tabs, bookmarks, history, downloads, private mode, find in page, print and PDF, 14 languages, light and dark mode.
+
+**Not yet:** password manager, sync, import, extensions, DRM video (Netflix etc.), Google Safe Browsing. No blocker removes every ad. This is a test version: keep using your current browser for banking.
+
+Feedback: [form](https://pakersoft.com/feedback/index.html#app=web-browser&lang=en) or pakersoft@gmail.com.
+
+[Privacy](PRIVACY.md) · [GNU GPL v3](LICENSE.txt) · [Components](NOTICE.md) · [pakersoft.com](https://pakersoft.com/)

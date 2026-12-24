@@ -1,0 +1,10 @@
+! Paker offline baseline: limited well-known third-party advertising endpoints.
+! Rules are not a replacement for full periodically updated filter lists.
+||doubleclick.net^$third-party
+||googleadservices.com^$third-party
+||googlesyndication.com^$third-party
+||adservice.google.com^$third-party
+||adnxs.com^$third-party
+||adsrvr.org^$third-party
+||criteo.com^$third-party
+||criteo.net^$third-party

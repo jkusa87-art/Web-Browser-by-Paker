@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://pakersoft.com; connect-src https://pakersoft.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Web Browser by Paker</title>
+<link rel="stylesheet" href="style.css"><script src="i18n.js"></script><script src="start.js"></script></head>
+<body>
+<header><img src="icon.png" alt="" width="32" height="32"><div class="brand"><span id="name"></span><small id="tag"></small></div><select id="lang" hidden></select></header>
+<nav id="tabs" role="tablist"></nav>
+<div id="bar">
+  <button id="back" class="ic"></button><button id="fwd" class="ic"></button><button id="rel" class="ic"></button><button id="hom" class="ic"></button>
+  <form id="addr"><button type="button" id="lock"></button><input id="url" autocomplete="off" spellcheck="false" autocapitalize="off"><span id="zoom" hidden></span><button type="button" id="star" class="in"></button><button type="button" id="shield" class="in"><span></span></button></form>
+  <button id="dl" class="ic"></button><button id="menu" class="ic"></button>
+</div>
+<form id="find" hidden><input id="fq"><span id="fn"></span><button type="button" class="ic" id="fp"></button><button type="submit" class="ic" id="fx"></button><button type="button" class="ic" id="fc"></button></form>
+<main id="view"><section id="page" hidden></section><section id="err" hidden></section></main>
+<div id="toast" role="status" hidden></div>
+<div id="sugg" class="pop" hidden></div><div id="pop" class="pop" hidden></div>
+<div id="ask" hidden></div>
+<script src="settings.js"></script><script src="app.js"></script>
+<script src="paker-theme.js"></script><script src="paker-ads.js" data-app="web-browser"></script>
+</body></html>

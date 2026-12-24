@@ -1,0 +1,118 @@
+name: Budowanie i wydanie
+on:
+  push:
+    branches: ['main', 'test-*', 'wydaj-v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs: { version: "${{ steps.v.outputs.version }}", release: "${{ steps.v.outputs.release }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          set -euo pipefail
+          v=$(node -p "require('./desktop/package.json').version"); [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -F "!define VERSION \"$v\"" desktop/installer/web-browser.nsi
+          r=false; if [[ "$GITHUB_REF" == refs/heads/wydaj-v* ]]; then [[ "$GITHUB_REF_NAME" == "wydaj-v$v" ]]; r=true; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"; echo "release=$r" >> "$GITHUB_OUTPUT"
+  linux:
+    needs: version
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: desktop } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npx --no-install install-electron && npm audit --omit=dev --audit-level=high
+      - run: node tools/build-filters.cjs
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick
+      - name: Testy programu
+        run: node test/unit.cjs && mkdir -p ../shots && SHOTS=$PWD/../shots xvfb-run -a -s "-screen 0 1300x900x24" npx electron --no-sandbox test/run.cjs --lang=pl
+      - run: npm run dist -- --publish never
+      - name: Uruchomienie gotowego AppImage
+        run: |
+          chmod +x dist/Web-Browser-Linux.AppImage; export PAKER_TEST_DIR=$(mktemp -d)
+          (xvfb-run -a ./dist/Web-Browser-Linux.AppImage --appimage-extract-and-run --no-sandbox > run.log 2>&1 &) ; sleep 15; cat run.log; ls -la "$PAKER_TEST_DIR"; pgrep -f web-browser-by-paker || pgrep -f Web-Browser; pkill -f Web-Browser || true
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: desktop/dist/Web-Browser-Linux.AppImage, if-no-files-found: error }
+  live:
+    needs: version
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    defaults: { run: { working-directory: desktop } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npx --no-install install-electron && sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick && mkdir -p ../shots
+      - name: Prawdziwe strony (informacyjnie)
+        run: SHOTS=$PWD/../shots timeout 300 xvfb-run -a -s "-screen 0 1300x900x24" npx electron --no-sandbox test/live.cjs --lang=pl
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: shots/ }
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Budowanie i testy
+        shell: bash
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          npm ci; npx --no-install install-electron; node tools/build-filters.cjs; node test/unit.cjs
+          npx --no-install electron test/run.cjs --lang=pl
+          npm run dist:win -- --publish never
+      - name: Instalator
+        shell: pwsh
+        env: { VERSION: "${{ needs.version.outputs.version }}" }
+        run: |
+          $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress }
+          node desktop/installer/generate-uninstall.js; if ($LASTEXITCODE -ne 0) { throw "lista plików" }
+          Push-Location desktop\installer
+          & $nsis /DVERSION=$env:VERSION /DSRCDIR=..\dist\win-unpacked web-browser.nsi; if ($LASTEXITCODE -ne 0) { throw "makensis" }
+          Pop-Location
+          Copy-Item "desktop\installer\Web-Browser-Setup-$env:VERSION.exe" Web-Browser-Windows.exe
+      - name: Instalacja, uruchomienie i odinstalowanie
+        shell: pwsh
+        run: |
+          $p = Start-Process (Resolve-Path Web-Browser-Windows.exe) -ArgumentList '/S' -Wait -PassThru; if ($p.ExitCode -ne 0) { throw "instalacja" }
+          $dir = Join-Path $env:ProgramFiles 'Web Browser by Paker'; $exe = Join-Path $dir 'Web Browser by Paker.exe'
+          if (!(Test-Path $exe)) { throw "brak programu" }
+          $u = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PakerWebBrowser'
+          if ($u.DisplayIcon.Split(',')[0] -ne $exe -or $u.Publisher -ne 'pakersoft.com') { throw "wpis w Aplikacjach" }
+          if ((Get-ItemProperty 'HKLM:\Software\RegisteredApplications').'Web Browser by Paker' -ne 'Software\Clients\StartMenuInternet\PakerWebBrowser\Capabilities') { throw "rejestracja przeglądarki" }
+          $env:PAKER_TEST_DIR = Join-Path $env:RUNNER_TEMP 'profil'; New-Item -ItemType Directory $env:PAKER_TEST_DIR | Out-Null
+          $a = Start-Process $exe -PassThru; $ok = $false
+          for ($i=0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 500; $a.Refresh(); if ($a.HasExited) { throw "program się zamknął" }; if ($a.MainWindowTitle -like '*by Paker') { $ok = $true; break } }
+          if (!$ok) { throw "brak okna" }; Start-Sleep 3; [void]$a.CloseMainWindow(); if (!$a.WaitForExit(20000)) { throw "nie zamyka się" }; Write-Host "Okno: OK, kod $($a.ExitCode)"
+          $desk = [Environment]::GetFolderPath('DesktopDirectory'); $sh = New-Object -ComObject WScript.Shell
+          $l = $sh.CreateShortcut("$desk\Moja przegladarka.lnk"); $l.TargetPath = $exe; $l.Save(); $l = $sh.CreateShortcut("$desk\Obcy.lnk"); $l.TargetPath = "$env:WINDIR\notepad.exe"; $l.Save()
+          $p = Start-Process (Join-Path $dir 'Odinstaluj.exe') -ArgumentList '/S' -Wait -PassThru; Start-Sleep 6
+          if ((Test-Path $exe) -or (Test-Path "$desk\Moja przegladarka.lnk") -or !(Test-Path "$desk\Obcy.lnk") -or (Test-Path 'HKLM:\Software\Clients\StartMenuInternet\PakerWebBrowser')) { throw "odinstalowanie" }
+          if (Test-Path $dir) { Get-ChildItem $dir -Recurse | Select-Object -First 20; throw "zostały pliki" }; Write-Host "Odinstalowanie: OK"
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: Web-Browser-Windows.exe, if-no-files-found: error }
+  publish:
+    needs: [version, linux, windows]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true, pattern: '{linux,windows}' }
+      - env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.version.outputs.version }}" }
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"; if gh release view "$tag" >/dev/null 2>&1; then echo 'Wydanie już istnieje'; exit 1; fi
+          (cd dist && ls -la && sha256sum Web-Browser-Windows.exe Web-Browser-Linux.AppImage > SHA256SUMS.txt)
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Przeglądarka Internetowa by Paker $tag (wersja testowa)" --notes-file RELEASE.md dist/*
+          gh release edit "$tag" --draft=false --latest
