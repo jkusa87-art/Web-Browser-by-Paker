@@ -14,3 +14,8 @@ for (const m of src.matchAll(/\bT\('((?:[^'\\]|\\.)+)'/g)) used.add(m[1]);
 for (const m of src.matchAll(/\bT\([^'()]*\? '([^']+)' : '([^']+)'\)/g)) { used.add(m[1]); used.add(m[2]); }
 for (const k of used) assert.ok(I.D[k], 'brak tłumaczenia: ' + k);
 assert.ok(used.size > 80, String(used.size)); console.log('Testy jednostkowe: OK,', used.size, 'tekstów');
+
+const L = require('../lib/lists'), S = require('../lib/shield');
+assert.equal(L.prepare('a\n!#if env_firefox\nb\n!#else\nc\n!#endif\n!#if (env_chromium && !env_mobile)\nd\n!#if cap_html_filtering\ne\n!#endif\n!#endif\n! uwaga\nf'), 'a\nc\nd\nf');
+assert.equal(S.clean('https://a.pl/x?id=1&fbclid=abc&b=%20#y?gclid=1'), 'https://a.pl/x?id=1&b=%20#y?gclid=1'); assert.equal(S.clean('https://a.pl/?utm_source=x'), 'https://a.pl/'); assert.equal(S.clean('https://a.pl/?a=1&a=2'), 'https://a.pl/?a=1&a=2');
+console.log('Listy i czyszczenie linków: OK');

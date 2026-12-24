@@ -92,7 +92,7 @@ class Tab {
   get wc() { return this.view && !this.view.webContents.isDestroyed() ? this.view.webContents : null; }
   make(options) {
     if (this.wc) return this.wc;
-    this.view = new WebContentsView({ ...options, webPreferences: { ...(options && options.webPreferences), session: this.w.ses, contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, plugins: true, preload: undefined, spellcheck: true } });
+    this.view = new WebContentsView({ ...options, webPreferences: { ...(options && options.webPreferences), session: this.w.ses, contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, plugins: true, nodeIntegrationInSubFrames: true, preload: undefined, spellcheck: true } });
     this.view.setBackgroundColor('#ffffff'); this.wcId = this.view.webContents.id; this.bind(this.view.webContents); this.w.place(); return this.wc;
   }
   bind(wc) {
@@ -305,10 +305,9 @@ const COMMANDS = {
 };
 const publicCfg = () => ({ engine: cfg.engine, adblock: cfg.adblock, consent: cfg.consent, restore: cfg.restore, off: cfg.off, perms: Object.keys(cfg.perms), lists: shield.date() });
 ipcMain.handle('ui', (e, cmd, ...a) => { const w = [...wins].find((x) => x.ui.webContents === e.sender); if (!w || !e.senderFrame || e.senderFrame !== e.sender.mainFrame || e.senderFrame.url.split(/[?#]/)[0] !== UI || !Object.hasOwn(COMMANDS, cmd)) return null; return COMMANDS[cmd](w, ...a); });
-ipcMain.on('shield-dom', (e, dom) => {
-  const f = e.senderFrame; if (!f || f !== e.sender.mainFrame || !tabOf(e.sender.id)) return; let r; try { r = shield.cosmetics(f.url, dom && typeof dom === 'object' ? dom : null); } catch { return; }
-  if (!r) return; if (r.styles) e.sender.insertCSS(r.styles, { cssOrigin: 'user' }).catch(() => {}); for (const s of r.scripts) f.executeJavaScript(s).catch(() => {});
-});
+const pageFrame = (e) => { const f = e.senderFrame; return f && tabOf(e.sender.id) ? f : null; };
+ipcMain.on('shield-start', (e) => { let r = null; try { const f = pageFrame(e); if (f) r = shield.start(f.url, f === e.sender.mainFrame ? f.url : f.top && f.top.url); } catch (x) { console.warn('Blokada:', x.message); } e.returnValue = r; });
+ipcMain.handle('shield-dom', (e, dom) => { try { const f = pageFrame(e); return f ? shield.generic(f.url, f === e.sender.mainFrame ? f.url : f.top && f.top.url, dom) : ''; } catch { return ''; } });
 
 /* ───── start ───── */
 const urlsFrom = (argv) => argv.slice(1).filter((a) => typeof a === 'string' && !a.startsWith('-')).map((a) => (/^https?:\/\//i.test(a) ? a : /\.(html?|pdf|svg|xhtml)$/i.test(a) && path.isAbsolute(a) && fs.existsSync(a) ? pathToFileURL(a).href : '')).filter(Boolean);
@@ -325,7 +324,7 @@ else {
   app.on('certificate-error', (e, wc, url, err, cert, cb) => { e.preventDefault(); cb(false); });
   app.whenReady().then(() => {
     lang = I18N.code(app.getLocale());
-    shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
+    shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
     openWindow({ urls: urlsFrom(process.argv), restore: true, priv: process.argv.includes('--private') });
     if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(() => shield.refresh(), 1500); setInterval(() => shield.refresh(), 3600e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); }
   });

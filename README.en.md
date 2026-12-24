@@ -8,7 +8,7 @@
 
 Download: [Windows 10 / 11](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Windows.exe) · [Linux](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Linux.AppImage)
 
-**Has:** ad and tracker blocking (uBlock Origin and EasyList lists) with a counter and a per-site switch, CERT Polska scam warnings, automatic rejection of non-essential cookies, tabs, bookmarks, history, downloads, private mode, find in page, print and PDF, 14 languages, light and dark mode.
+**Has:** ad and tracker blocking (the open-source adblock-rust engine, also used by Brave, with uBlock Origin, EasyList, Brave, AdGuard and Polish lists) with a counter and a per-site switch, CERT Polska scam warnings, automatic rejection of non-essential cookies, tabs, bookmarks, history, downloads, private mode, find in page, print and PDF, 14 languages, light and dark mode.
 
 **Not yet:** password manager, sync, import, extensions, DRM video (Netflix etc.), Google Safe Browsing. No blocker removes every ad. This is a test version: keep using your current browser for banking.
 

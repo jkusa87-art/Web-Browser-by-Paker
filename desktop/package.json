@@ -9,17 +9,57 @@
     "start": "electron .",
     "test": "node test/unit.cjs && electron test/run.cjs",
     "dist": "electron-builder --linux AppImage",
-    "dist:win": "electron-builder --win dir"
+    "dist:win": "electron-builder --win dir",
+    "native": "node tools/build-native.cjs"
   },
-  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
-  "dependencies": { "@ghostery/adblocker": "^2.20.3" },
-  "overrides": { "tar": "8.1.12", "plist": "5.0.1", "semver@>=7.0.0 <=7.8.5": "7.8.6", "minimatch@>=7.0.0 <11.0.21": "11.0.21" },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {},
+  "overrides": {
+    "tar": "8.1.12",
+    "plist": "5.0.1",
+    "semver@>=7.0.0 <=7.8.5": "7.8.6",
+    "minimatch@>=7.0.0 <11.0.21": "11.0.21"
+  },
   "build": {
     "appId": "io.github.jkusa87art.webbrowser",
     "productName": "Web Browser by Paker",
-    "files": ["main.js", "preload-ui.js", "preload-page.js", "lib/**/*", "ui/**/*", "build/icon.png", "!**/*.map"],
-    "win": { "target": "dir", "icon": "build/icon.ico" },
-    "linux": { "target": ["AppImage"], "icon": "build/icon.png", "category": "Network", "artifactName": "Web-Browser-Linux.${ext}", "mimeTypes": ["text/html", "x-scheme-handler/http", "x-scheme-handler/https"] },
-    "protocols": [{ "name": "Web Browser by Paker", "schemes": ["http", "https"] }]
+    "files": [
+      "main.js",
+      "preload-ui.js",
+      "preload-page.js",
+      "lib/**/*",
+      "ui/**/*",
+      "native/shield.node",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": "dir",
+      "icon": "build/icon.ico"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "build/icon.png",
+      "category": "Network",
+      "artifactName": "Web-Browser-Linux.${ext}",
+      "mimeTypes": [
+        "text/html",
+        "x-scheme-handler/http",
+        "x-scheme-handler/https"
+      ]
+    },
+    "protocols": [
+      {
+        "name": "Web Browser by Paker",
+        "schemes": [
+          "http",
+          "https"
+        ]
+      }
+    ]
   }
 }

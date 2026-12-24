@@ -14,8 +14,9 @@
 Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego podpisu cyfrowego. Sumy kontrolne: `SHA256SUMS.txt` przy wydaniu.
 
 ## Co potrafi
-- blokuje reklamy i skrypty śledzące (listy uBlock Origin i EasyList, odświeżane same), z licznikiem i wyłącznikiem dla pojedynczej strony,
+- blokuje reklamy i skrypty śledzące otwartym silnikiem adblock-rust, z którego korzysta też Brave, z listami uBlock Origin, EasyList, Brave, AdGuard i polskimi (odświeżane same), z licznikiem i wyłącznikiem dla pojedynczej strony,
 - ostrzega przed stronami z listy ostrzeżeń CERT Polska,
+- usuwa z linków parametry śledzące (np. `fbclid`, `gclid`) i wysyła stronom sygnał „nie sprzedawaj moich danych” (GPC),
 - sama odrzuca zbędne pliki cookie w okienkach zgody (można to zmienić),
 - karty, zakładki, historia, pobieranie, tryb prywatny, szukanie na stronie, drukowanie i zapis do PDF,
 - 14 języków, tryb jasny, ciemny i jak w systemie.
