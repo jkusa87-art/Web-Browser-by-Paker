@@ -115,7 +115,7 @@ function drawError() {
 /* ───── całość ───── */
 function draw() { document.documentElement.classList.toggle('full', !!S.full); if (!drag) drawTabs(); drawBar(); drawPage(); drawError(); if (popFor === $('menu') && $('zv')) $('zv').textContent = (act().zoom || 100) + '%'; }
 function texts() {
-  document.documentElement.lang = LANG; $('name').textContent = PakerI18n.APP[LANG]; $('tag').textContent = PRIVATE ? T('Tryb prywatny') : T('internet bez natrętnych reklam'); document.title = PakerI18n.APP[LANG];
+  document.documentElement.lang = LANG; $('name').textContent = PakerI18n.APP[LANG]; $('tag').textContent = PRIVATE ? T('Tryb prywatny') : T('mniej reklam, mniej oszustw'); document.title = PakerI18n.APP[LANG];
   label($('back'), T('Wstecz') + ' (Alt+←)', 'back'); label($('fwd'), T('Dalej') + ' (Alt+→)', 'fwd'); label($('hom'), T('Strona startowa'), 'home'); label($('dl'), T('Pobrane') + ' (Ctrl+J)', 'dl'); label($('menu'), T('Menu'), 'menu'); label($('fp'), T('Wstecz'), 'up'); label($('fx'), T('Dalej'), 'down'); label($('fc'), T('Zamknij'), 'x');
   $('url').placeholder = T('Szukaj albo wpisz adres'); $('url').setAttribute('aria-label', T('Szukaj albo wpisz adres')); $('fq').placeholder = T('Znajdź na stronie');
 }

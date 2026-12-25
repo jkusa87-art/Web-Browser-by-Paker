@@ -1,7 +1,7 @@
 {
   "name": "web-browser-by-paker",
   "version": "0.11.0",
-  "description": "Web Browser by Paker — browser with a built-in ad blocker",
+  "description": "Safe Browser by Paker — browser with a built-in ad blocker",
   "main": "main.js",
   "author": "PakerSoft (https://pakersoft.com)",
   "license": "GPL-3.0",
@@ -45,6 +45,12 @@
       ],
       "icon": "build/icon.png",
       "category": "Network",
+      "desktop": {
+        "entry": {
+          "Name": "Safe Browser by Paker",
+          "Name[pl]": "Bezpieczna Przeglądarka by Paker"
+        }
+      },
       "artifactName": "Web-Browser-Linux.${ext}",
       "mimeTypes": [
         "text/html",

@@ -1,5 +1,5 @@
 'use strict';
-// Przeglądarka Internetowa by Paker – program na Windows i Linuksa (Electron, silnik Chromium).
+// Bezpieczna Przeglądarka by Paker – program na Windows i Linuksa (Electron, silnik Chromium).
 // Każda karta to osobny widok bez dostępu do programu. Interfejs (ui/) to jedyna strona, która może wydawać polecenia.
 const { app, BaseWindow, WebContentsView, Menu, clipboard, dialog, ipcMain, session, shell, net } = require('electron');
 const fs = require('fs'), path = require('path'), { execFile } = require('child_process');

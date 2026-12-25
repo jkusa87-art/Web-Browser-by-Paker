@@ -1,10 +1,10 @@
 <p align="center"><img src="desktop/build/icon.png" width="128" alt=""></p>
 
-# Przeglądarka Internetowa by Paker (wersja testowa)
+# Bezpieczna Przeglądarka by Paker (wersja testowa)
 
 🇵🇱 Polski | [🇬🇧 English](README.en.md)
 
-**Internet bez natrętnych reklam.** Przeglądarka na silniku Chromium z wbudowaną blokadą reklam. Bez konta.
+**Mniej reklam, mniej oszustw.** Przeglądarka na silniku Chromium z wbudowaną blokadą reklam. Bez konta.
 
 | System | Plik |
 |---|---|

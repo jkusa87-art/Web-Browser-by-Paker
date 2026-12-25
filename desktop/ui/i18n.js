@@ -1,12 +1,12 @@
-/* Tłumaczenia Przeglądarki Internetowej by Paker. Kluczem jest tekst polski; kolejność: en|de|fr|es|it|pt|nl|cs|sk|uk|ru|tr|zh.
+/* Tłumaczenia Bezpiecznej Przeglądarki by Paker. Kluczem jest tekst polski; kolejność: en|de|fr|es|it|pt|nl|cs|sk|uk|ru|tr|zh.
    Język: wybrany ręcznie, inaczej systemowy, a gdy go nie ma na liście – angielski. Ten sam plik czyta okno i proces główny. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(); else root.PakerI18n = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const CODES = ['en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'cs', 'sk', 'uk', 'ru', 'tr', 'zh'];
-  const APP = { pl: 'Przeglądarka Internetowa by Paker', en: 'Web Browser by Paker', de: 'Webbrowser by Paker', fr: 'Navigateur Web by Paker', es: 'Navegador web by Paker', it: 'Browser web by Paker', pt: 'Navegador web by Paker', nl: 'Webbrowser by Paker', cs: 'Webový prohlížeč by Paker', sk: 'Webový prehliadač by Paker', uk: 'Веббраузер by Paker', ru: 'Веб-браузер by Paker', tr: 'Web Tarayıcısı by Paker', zh: '网页浏览器 by Paker' };
+  const APP = { pl: 'Bezpieczna Przeglądarka by Paker', en: 'Safe Browser by Paker', de: 'Sicherer Browser by Paker', fr: 'Navigateur Sûr by Paker', es: 'Navegador Seguro by Paker', it: 'Browser Sicuro by Paker', pt: 'Navegador Seguro by Paker', nl: 'Veilige Browser by Paker', cs: 'Bezpečný prohlížeč by Paker', sk: 'Bezpečný prehliadač by Paker', uk: 'Безпечний браузер by Paker', ru: 'Безопасный браузер by Paker', tr: 'Güvenli Tarayıcı by Paker', zh: '安全浏览器 by Paker' };
   const RAW = `
-internet bez natrętnych reklam|the web without annoying ads|das Web ohne nervige Werbung|le web sans pubs envahissantes|la web sin anuncios molestos|il web senza pubblicità invadente|a web sem anúncios incómodos|het web zonder storende reclame|web bez otravných reklam|web bez otravných reklám|інтернет без набридливої реклами|интернет без навязчивой рекламы|rahatsız edici reklamsız internet|没有烦人广告的网络
+mniej reklam, mniej oszustw|fewer ads, fewer scams|weniger Werbung, weniger Betrug|moins de pubs, moins d’arnaques|menos anuncios, menos estafas|meno pubblicità, meno truffe|menos anúncios, menos fraudes|minder reclame, minder oplichting|méně reklam, méně podvodů|menej reklám, menej podvodov|менше реклами, менше шахрайства|меньше рекламы, меньше мошенничества|daha az reklam, daha az dolandırıcılık|更少广告，更少诈骗
 Nowa karta|New tab|Neuer Tab|Nouvel onglet|Nueva pestaña|Nuova scheda|Novo separador|Nieuw tabblad|Nový panel|Nová karta|Нова вкладка|Новая вкладка|Yeni sekme|新标签页
 Zamknij kartę|Close tab|Tab schließen|Fermer l’onglet|Cerrar pestaña|Chiudi scheda|Fechar separador|Tabblad sluiten|Zavřít panel|Zavrieť kartu|Закрити вкладку|Закрыть вкладку|Sekmeyi kapat|关闭标签页
 Zamknij inne karty|Close other tabs|Andere Tabs schließen|Fermer les autres onglets|Cerrar las demás pestañas|Chiudi le altre schede|Fechar os outros separadores|Andere tabbladen sluiten|Zavřít ostatní panely|Zavrieť ostatné karty|Закрити інші вкладки|Закрыть другие вкладки|Diğer sekmeleri kapat|关闭其他标签页

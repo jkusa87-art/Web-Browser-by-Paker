@@ -88,7 +88,10 @@ jobs:
       - name: Instalacja, uruchomienie i odinstalowanie
         shell: pwsh
         run: |
+          $pub = [Environment]::GetFolderPath('CommonDesktopDirectory'); $men = [Environment]::GetFolderPath('CommonPrograms')
+          foreach ($f in $pub, $men) { Set-Content "$f\Web Browser by Paker.lnk" 'x' }
           $p = Start-Process (Resolve-Path Web-Browser-Windows.exe) -ArgumentList '/S' -Wait -PassThru; if ($p.ExitCode -ne 0) { throw "instalacja" }
+          foreach ($f in $pub, $men) { if ((Test-Path "$f\Web Browser by Paker.lnk") -or !(Test-Path "$f\Safe Browser by Paker.lnk")) { throw "skróty po zmianie nazwy: $f" } }; Write-Host "Okno: skróty z nową nazwą OK"
           $dir = Join-Path $env:ProgramFiles 'Web Browser by Paker'; $exe = Join-Path $dir 'Web Browser by Paker.exe'
           if (!(Test-Path $exe)) { throw "brak programu" }
           $u = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PakerWebBrowser'
@@ -120,5 +123,5 @@ jobs:
           set -euo pipefail
           tag="v$VERSION"; if gh release view "$tag" >/dev/null 2>&1; then echo 'Wydanie już istnieje'; exit 1; fi
           (cd dist && ls -la && sha256sum Web-Browser-Windows.exe Web-Browser-Linux.AppImage > SHA256SUMS.txt)
-          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Przeglądarka Internetowa by Paker $tag (wersja testowa)" --notes-file RELEASE.md dist/*
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Bezpieczna Przeglądarka by Paker $tag (wersja testowa)" --notes-file RELEASE.md dist/*
           gh release edit "$tag" --draft=false --latest
