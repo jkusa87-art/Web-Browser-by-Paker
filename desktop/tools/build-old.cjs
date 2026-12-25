@@ -10,8 +10,8 @@ const V = '44.13.1', SHA = '2babc330c38f3745b066ebe30d4a2288071a70ebed95e612a45b
   }
   if (process.argv[2] === 'silnik') return;
   const base = require('../package.json').build, { build, Platform, Arch } = require('electron-builder');
-  await build({ targets: Platform.WINDOWS.createTarget('dir', Arch.ia32), publish: 'never', config: { ...base, electronVersion: V, electronDist: dir, npmRebuild: false, asarUnpack: [], directories: { output: 'dist-old' }, files: base.files.map((f) => (f === 'native/shield.node' ? 'native/shield{-wasm.js,.wasm}' : f)), extraMetadata: { old: true } } });
+  await build({ targets: Platform.WINDOWS.createTarget('dir', Arch.ia32), publish: 'never', config: { ...base, electronVersion: V, electronDist: dir, npmRebuild: false, asarUnpack: [], directories: { output: 'dist-old' }, files: [...base.files.filter((f) => f !== 'native/shield.node'), 'native/shield-wasm.js', 'native/shield.wasm', '!native/shield.node'], extraMetadata: { old: true } } });
   const exe = path.join(root, 'dist-old/win-ia32-unpacked/Web Browser by Paker.exe'), b = fs.readFileSync(exe), pe = b.readUInt32LE(0x3c), sub = b.readUInt16LE(pe + 24 + 48) + '.' + b.readUInt16LE(pe + 24 + 50), arch = b.readUInt16LE(pe + 4);
   if (arch !== 0x14c || sub !== '5.1') throw new Error(`Program nie jest dla starych systemów: ${arch.toString(16)} ${sub}`); console.log('32 bity, od Windows', sub);
-  const list = execFileSync(process.execPath, [require.resolve('@electron/asar/bin/asar.js'), 'list', path.join(root, 'dist-old/win-ia32-unpacked/resources/app.asar')], { encoding: 'utf8', maxBuffer: 1e8 }); if (!/shield\.wasm/.test(list) || /shield\.node/.test(list)) throw new Error('silnik blokady w paczce');
+  const list = execFileSync(process.execPath, [require.resolve('@electron/asar/bin/asar.js'), 'list', path.join(root, 'dist-old/win-ia32-unpacked/resources/app.asar')], { encoding: 'utf8', maxBuffer: 1e8 }); if (!/shield\.wasm/.test(list) || /shield\.node/.test(list)) throw new Error('silnik blokady w paczce: ' + list.split('\n').filter((x) => /native/.test(x)).join(' '));
 })().catch((e) => { console.error(e); process.exit(1); });
