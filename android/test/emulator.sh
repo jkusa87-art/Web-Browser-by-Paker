@@ -39,11 +39,17 @@ adb root >/dev/null 2>&1; adb wait-for-device; sleep 3; adb reverse tcp:8099 tcp
 go http://localhost:8099/dluga.html; want 'długa strona wczytana' 'gotowa: true http://localhost:8099/dluga' 20; adb shell input swipe 540 1800 540 600 300; adb shell input swipe 540 1800 540 600 300; sleep 4; shot przed-snem; go http://localhost:8099/dotkniete.html; sleep 3
 t=$(adb shell date +%s); adb shell settings put global auto_time 0; adb shell date "@$((t + 2400))" >/dev/null; want 'karta w tle uśpiona' 'karta uśpiona: http://localhost:8099/dluga' 100; sleep 2; shot uspiona; adb shell input tap 100 190; want 'karta obudzona' 'karta obudzona' 10; sleep 4; shot obudzona
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 4; shot poziomo
-# pilot telewizora: strzałki po stronie, OK otwiera link, z góry strony na pasek programu
-printf '<!doctype html><meta name=viewport content="width=device-width"><title>Pilot</title><style>a,p{display:block;font-size:26px;margin:14px}</style><a href="/a.html">Pierwszy</a><a href="/pilot2.html">Drugi</a><p style="height:900px">tekst</p><a href="/b.html">Dolny</a>' > /tmp/www/pilot.html; echo '<title>P2</title><a href="/">dalej</a>' > /tmp/www/pilot2.html
+# telewizor: kulka na środku, OK klika, brzeg ekranu i kanały przewijają, Menu otwiera menu programu
+printf '<!doctype html><meta name=viewport content="width=device-width"><title>Kulka</title><style>a{display:block;height:85vh;background:#cde;font-size:40px}</style><a href="/kulka2.html">Duży odnośnik</a><p style="height:3000px">tekst</p>' > /tmp/www/kulka.html
+printf '<!doctype html><meta name=viewport content="width=device-width"><title>K2</title><p style="height:6000px;background:linear-gradient(red,blue)">x</p><script>let n=0;onscroll=()=>{if(scrollY>250&&!n++)location="/kulka3.html"}</script>' > /tmp/www/kulka2.html
+sed 's/kulka3/kulka4/;s/K2/K3/' /tmp/www/kulka2.html > /tmp/www/kulka3.html; echo '<!doctype html><meta name=viewport content="width=device-width"><title>K4</title><input style="font-size:40px;width:95vw;height:80vh" oninput="document.title=value">' > /tmp/www/kulka4.html
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 1; done; }
-adb shell am force-stop $pkg; adb logcat -c; adb shell am start -W -n $pkg/.MainActivity --ez tv true >/dev/null; want 'start na telewizorze' 'type":"ready' 30; sleep 3; go http://localhost:8099/pilot.html; want 'strona dla pilota' 'gotowa: true http://localhost:8099/pilot.html' 20; sleep 3
-key 20 20; shot pilot-strona; key 23; want 'OK otwiera drugi link' 'gotowa: true http://localhost:8099/pilot2' 10; sleep 1; key 20 19 19; shot pilot-pasek; key 22 22; shot pilot-pasek-2; key 20 20; shot pilot-powrot
+adb shell am force-stop $pkg; adb logcat -c; adb shell am start -W -n $pkg/.MainActivity --ez tv true >/dev/null; want 'start na telewizorze' 'type":"ready' 30; sleep 3; shot kulka-start; go http://localhost:8099/kulka.html; want 'strona dla kulki' 'gotowa: true http://localhost:8099/kulka.html' 20; sleep 3
+key 22 20; shot kulka-strona; key 23; want 'OK klika w odnośnik' 'gotowa: true http://localhost:8099/kulka2' 10; sleep 2
+key 167; want 'kanał w dół przewija' 'gotowa: true http://localhost:8099/kulka3' 10; sleep 2
+adb shell input keyevent $(printf '20 %.0s' $(seq 60)); want 'brzeg ekranu przewija' 'gotowa: true http://localhost:8099/kulka4' 15; sleep 2; shot kulka-dol
+adb shell input keyevent $(printf '19 %.0s' $(seq 12)); key 23; sleep 2; shot kulka-pole; key 4
+adb shell input keyevent $(printf '19 %.0s' $(seq 60)); sleep 1; shot kulka-pasek; key 82; shot kulka-menu
  adb shell settings put system user_rotation 0
 adb shell input keyevent BACK; sleep 2; adb shell am force-stop $pkg; adb logcat -c; adb shell am start -W -n $pkg/.MainActivity >/dev/null; want 'karty przywrócone' 'gotowa: (true|false) https?://' 40; sleep 3; shot powrot
 log | grep -E "okno:|polecenie|Exception" | head -20; adb logcat -d -b crash | grep -A25 "Process: $pkg" | head -60 && { echo '✗ awaria programu'; fail=1; }

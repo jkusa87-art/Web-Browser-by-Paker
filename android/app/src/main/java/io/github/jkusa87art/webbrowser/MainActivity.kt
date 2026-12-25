@@ -129,16 +129,19 @@ class MainActivity : Activity() {
             i
         }
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
-        setContentView(outer)
+        setContentView(outer); if (tv) cursor
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { back() }
         engine(); link(intent); web.loadUrl("file:///android_asset/ui/index.html")
     }
 
     /** Telewizor albo przystawka: bez ekranu dotykowego, sterowanie pilotem. */
     private val tv by lazy { val c = resources.configuration; (c.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION || c.touchscreen == android.content.res.Configuration.TOUCHSCREEN_NOTOUCH || !packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) || intent.getBooleanExtra("tv", false) }
-    /** Przycisk Menu na pilocie przenosi ze strony na pasek programu. */
+    /** Kulka sterowana pilotem; strona przewija się na jej środku, żeby pasek programu nie przeszkadzał. */
+    private val cursor by lazy { PakerCursor(this) { if (gecko.visibility == View.VISIBLE && !over) IntArray(2).let { gecko.getLocationInWindow(it); floatArrayOf(it[0] + gecko.width / 2f, it[1] + gecko.height / 2f) } else null } }
+    /** Przycisk Menu na pilocie otwiera menu programu. */
     override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
         if (tv && e.keyCode == android.view.KeyEvent.KEYCODE_MENU && fullTab == 0) { if (e.action == android.view.KeyEvent.ACTION_DOWN) event("bar"); return true }
+        if (tv && cursor.key(e)) return true
         return super.dispatchKeyEvent(e)
     }
 
@@ -169,7 +172,7 @@ class MainActivity : Activity() {
     /** Strona jest na wierzchu i dostaje dotyk; okno programu wychodzi nad nią tylko na czas menu, pytania lub podpowiedzi. */
     private fun order() { val top = if (tabs[shown] != null && (!over || (fullTab != 0 && fullTab == shown))) gecko else web; if (stage.getChildAt(stage.childCount - 1) !== top) top.bringToFront() }
     private fun fullScreen(n: Int, on: Boolean) {
-        fullTab = if (on) n else 0; event("full", json("on" to on))
+        fullTab = if (on) n else 0; if (tv) { cursor.film = on; if (on) gecko.requestFocus() }; event("full", json("on" to on))
         if (Build.VERSION.SDK_INT >= 30) window.insetsController?.let { if (on) { it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; it.hide(WindowInsets.Type.systemBars()) } else it.show(WindowInsets.Type.systemBars()) }
         else @Suppress("DEPRECATION") { window.decorView.systemUiVisibility = if (on) View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY else 0 }
         window.decorView.requestApplyInsets(); place()
