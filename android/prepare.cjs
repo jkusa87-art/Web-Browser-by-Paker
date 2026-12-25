@@ -10,7 +10,7 @@ const bundle = (names, extra = '') => `/* Plik składany przez android/prepare.c
   + extra + names.map(mod).join('') + `const R=(n)=>{if(!C[n]){const m={exports:{}};C[n]=m;D[n](m,m.exports,R);}return C[n].exports;};return R;})();\n`;
 // okno programu
 for (const f of ['app.js', 'settings.js', 'wall.js', 'style.css', 'i18n.js', 'start.js', 'paker-theme.js', 'paker-ads.js', 'icon.png', 'anim.webp']) { fs.mkdirSync(path.join(OUT, 'ui'), { recursive: true }); fs.copyFileSync(path.join(D, 'ui', f), path.join(OUT, 'ui', f)); }
-put('ui/modules.js', bundle(['address', 'passwords', 'pins'], VAULT)); put('ui/bridge.js', read(path.join(A, 'bridge.js'))); put('ui/android.css', read(path.join(A, 'android.css')));
+put('ui/modules.js', bundle(['address', 'passwords', 'pins', 'marks'], VAULT)); put('ui/bridge.js', read(path.join(A, 'bridge.js'))); put('ui/android.css', read(path.join(A, 'android.css')));
 put('ui/index.html', read(path.join(D, 'ui/index.html')).replace('width=device-width,initial-scale=1', 'width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover').replace('<script src="i18n.js">', '<link rel="stylesheet" href="android.css"><script src="modules.js"></script><script src="i18n.js">').replace('<script src="settings.js">', '<script src="bridge.js"></script><script src="settings.js">'));
 // strażnik: rozszerzenie wbudowane w program
 for (const f of fs.readdirSync(path.join(A, 'ext'))) put('straznik/' + f, read(path.join(A, 'ext', f)).replace('__VERSION__', require(path.join(D, 'package.json')).version));

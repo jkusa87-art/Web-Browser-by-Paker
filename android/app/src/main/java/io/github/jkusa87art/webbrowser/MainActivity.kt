@@ -317,7 +317,7 @@ class MainActivity : Activity() {
             val copy: (java.io.OutputStream) -> Unit = { out -> body.use { b -> val buf = ByteArray(65536); while (true) { if (l.cancel) error("anulowane"); val k = b.read(buf); if (k < 0) break; out.write(buf, 0, k); got += k; if (System.currentTimeMillis() - last > 500) { last = System.currentTimeMillis(); synchronized(loads) { o.put("got", got) }; tellLoads() } } }; if (size > 0 && got < size && !name.endsWith(".gz")) error("niepełny plik") }
             try { u = PakerFolder.save(this, name, mime, copy); if (u == null && got == 0L && Build.VERSION.SDK_INT < 29) { val f = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name); f.outputStream().use(copy); u = Uri.fromFile(f) } } catch (e: Exception) { Log.w(TAG, "pobieranie: " + e.message) }
             synchronized(loads) { o.put("got", got).put("state", if (u != null) "done" else "failed").put("uri", u?.toString().orEmpty()); if (size <= 0) o.put("size", got) }
-            tellLoads(); event("toast", json("key" to if (u != null) "Zapisano: {n}" else "Przerwane", "n" to name)); Log.i(TAG, "pobrano: " + (u != null) + " " + name)
+            tellLoads(); if (u == null) event("toast", json("key" to "Przerwane", "n" to name)); Log.i(TAG, "pobrano: " + (u != null) + " " + name)
         }.start()
     }
 

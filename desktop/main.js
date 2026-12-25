@@ -1,7 +1,7 @@
 'use strict';
 // Bezpieczna Przeglądarka by Paker – program na Windows i Linuksa (Electron, silnik Chromium).
 // Każda karta to osobny widok bez dostępu do programu. Interfejs (ui/) to jedyna strona, która może wydawać polecenia.
-const { app, BaseWindow, WebContentsView, Menu, clipboard, dialog, ipcMain, session, shell, powerMonitor } = require('electron');
+const { app, BaseWindow, WebContentsView, Menu, clipboard, dialog, ipcMain, session, shell, powerMonitor, Notification } = require('electron');
 const fs = require('fs'), path = require('path'), { execFile } = require('child_process');
 const { pathToFileURL } = require('url');
 const A = require('./lib/address'), I18N = require('./ui/i18n'), G = require('./lib/guard'), F = require('./lib/family'), L = require('./lib/lists');
@@ -22,7 +22,7 @@ const saveDir = require('./lib/paker-folder')('Przeglądarka Internetowa', 'Web 
 const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', passwords: true, pwNever: [], oldWarned: false, wall: '', sleep: 'auto', family: false, familyAllow: [], familyBlock: [] };
 const cfg = store.get('settings', {}); for (const k in DEFAULTS) if (typeof cfg[k] !== typeof DEFAULTS[k]) cfg[k] = structuredClone(DEFAULTS[k]);
 if (cfg.cookies3) app.commandLine.appendSwitch('enable-features', 'ForceThirdPartyCookieBlockingEnabled'); // obce ciasteczka blokuje sam silnik; ciasteczka partycjonowane (osobne dla każdej strony) działają dalej
-const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {}), pins = store.get('pins', []), PIN = require('./lib/pins');
+const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {}), pins = store.get('pins', []), PIN = require('./lib/pins'), MARKS = require('./lib/marks'), IMPORT = require('./lib/importer');
 const vaultFile = path.join(app.getPath('userData'), 'vault.json'), vault = require('./lib/vault')(vaultFile), VAULT = vault.exists(); // sejf włącza się przy starcie programu
 const P = require('./lib/passwords'), pw = P.create(path.join(app.getPath('userData'), 'passwords.json'));
 const family = F.create({ config: () => cfg });
@@ -146,7 +146,7 @@ function startDownload(item, wc, priv) {
     liveDownloads.delete(d.id); d.state = s === 'completed' ? 'done' : 'failed'; d.got = item.getReceivedBytes(); d.size = d.size || d.got;
     // Windows ma wiedzieć, że plik jest z internetu (SmartScreen); w trybie prywatnym bez adresu
     if (s === 'completed' && process.platform === 'win32') try { fs.writeFileSync(file + ':Zone.Identifier', '[ZoneTransfer]\r\nZoneId=3\r\n' + (priv || !/^https?:/.test(src) ? '' : 'HostUrl=' + src.replace(/[\r\n]/g, '') + '\r\n')); } catch { /* dysk bez NTFS */ }
-    keepDownloads(); tell('downloads'); say(s === 'completed' ? T('Zapisano: {n}', { n: d.name }) : T('Przerwane') + ': ' + d.name, winOf(wc));
+    keepDownloads(); tell('downloads'); if (s !== 'completed') say(T('Przerwane') + ': ' + d.name, winOf(wc)); else if (!priv && !TEST && ![...wins].some((x) => x.win.isFocused()) && Notification.isSupported()) { const n = new Notification({ title: T('Pobrano'), body: d.name, silent: true }); n.on('click', () => { const w = winOf(wc) || [...wins][0]; if (w) { w.win.show(); w.win.focus(); toPage(w, 'downloads'); } }); n.show(); }
   });
   tell('downloads', true);
   const t = wc && tabOf(wc.id); if (t) { t.going = ''; if (!t.seen) setImmediate(() => { if (t.w.tabs.length > 1) t.w.close(t.id); else { t.url = ''; t.show('home'); } }); t.w.changed(); } // pusta karta otwarta tylko po to, by coś pobrać
@@ -410,7 +410,7 @@ const COMMANDS = {
   mute: (w, id) => { const t = w.tabs.find((x) => x.id === id); if (t) { t.muted = !t.muted; w.place(); w.changed(); } },
   move: (w, id, to) => { const i = w.tabs.findIndex((t) => t.id === id); if (i < 0 || !Number.isInteger(to)) return; const [t] = w.tabs.splice(i, 1); w.tabs.splice(Math.max(0, Math.min(to, w.tabs.length)), 0, t); w.changed(); },
   back: (w) => nav(w.active, -1), forward: (w) => nav(w.active, 1), reload: (w) => reload(w.active), stop: (w) => { const t = w.active; if (t && t.wc) { t.wc.stop(); t.going = ''; w.changed(); } },
-  show: (w, p) => { if (p === 'home') { if (w.active) w.active.show('home'); } else if (['bookmarks', 'history', 'downloads', 'passwords'].includes(p)) toPage(w, p); },
+  show: (w, p) => { if (p === 'home') { if (w.active) w.active.show('home'); } else if (['bookmarks', 'history', 'downloads', 'passwords', 'import'].includes(p)) toPage(w, p); },
   mark: (w) => mark(w), window: (w, priv) => { openWindow({ priv: !!priv }); }, full: (w) => toggleFull(w),
   print: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.print(); }, pdf: (w) => { if (w.active) return w.active.pdf(); }, devtools: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.openDevTools(); }, zoom: (w, s) => { if (w.active && [-1, 0, 1].includes(s)) w.active.setZoom(s); },
   find: (w, s, o) => { const t = w.active; if (!t || !t.wc) return; if (!s) t.wc.stopFindInPage('clearSelection'); else t.wc.findInPage(String(s).slice(0, 500), { forward: !o || o.forward !== false, findNext: !!(o && o.first) }); },
@@ -430,7 +430,7 @@ const COMMANDS = {
   pinPut: (w, old, v) => { const r = PIN.put(pins, String(old || ''), v); if (r) say(r === 'max' ? T('Skrótów może być najwyżej {n}.', { n: PIN.MAX }) : T('To nie wygląda na adres strony.'), w); else store.save('pins'); return !r; }, pinDel: (w, u) => { PIN.remove(pins, u); store.save('pins'); }, pinLeft: (w, u) => { PIN.left(pins, u); store.save('pins'); },
   pinPage: (w) => { const t = w.active; if (t && !t.page && /^https?:/.test(t.url) && COMMANDS.pinPut(w, '', { url: t.url, title: PIN.short(t.title, t.url) })) say(T('Dodano do skrótów na stronie startowej'), w); },
   wall: () => store.get('wall', {}).img || '', wallSet: (w, id, img) => { if (!PIN.WALLS.includes(id) || (id === 'own' && !PIN.picture(img))) return false; store.set('wall', id === 'own' ? { img } : {}); cfg.wall = id; store.save('settings'); return true; },
-  bookmarks: () => bookmarks.map(pick), history: (w, q) => { q = String(q || '').toLowerCase(); return history.filter((x) => !q || (x.title + ' ' + x.url).toLowerCase().includes(q)).slice(0, 500).map(pick); },
+  bookmarks: () => MARKS.grouped(bookmarks).map((x) => ({ ...pick(x), f: x.f || '' })), history: (w, q) => { q = String(q || '').toLowerCase(); return history.filter((x) => !q || (x.title + ' ' + x.url).toLowerCase().includes(q)).slice(0, 500).map(pick); },
   unmark: (w, u) => { const i = bookmarks.findIndex((b) => b.url === u); if (i >= 0) bookmarks.splice(i, 1); store.save('bookmarks'); w.changed(); }, forget: async (w, u, t) => { if (cfg.family && !(await parent(w))) return; const i = history.findIndex((x) => x.url === u && x.t === t); if (i >= 0) history.splice(i, 1); store.save('history'); },
   clear: async (w, what) => {
     if (cfg.family && !(await parent(w))) return false;
@@ -438,7 +438,20 @@ const COMMANDS = {
     if (what === 'cookies') for (const s of [webSession(), fbSession()]) { await s.clearStorageData(); await s.clearCache(); await s.clearAuthCache(); }
     return true;
   },
+  /* zakładki i historia z innych przeglądarek */
+  importList: () => IMPORT.sources().map(({ id, name, profile }) => ({ id, name, profile })),
+  importRun: async (w, id) => {
+    const src = IMPORT.sources().find((x) => x.id === id); if (!src) return false; let r; const tmp = app.getPath('userData');
+    try { r = IMPORT.read(src, tmp); } catch (e) { console.warn('Import', e.message); say(T('Nie udało się odczytać danych. Zamknij {n} i spróbuj ponownie.', { n: src.name }), w); return false; }
+    const m = MARKS.addMarks(bookmarks, r.marks), h = MARKS.addHistory(history, r.history, 8000); store.save('bookmarks'); store.save('history'); w.changed(); say(T('Zaimportowano: zakładki {m}, historia {h}', { m, h }), w); return { m, h };
+  },
+  importFile: async (w) => {
+    const r = TEST ? { filePaths: [path.join(TEST, 'zakladki.html')] } : await dialog.showOpenDialog(w.win, { properties: ['openFile'], filters: [{ name: 'HTML', extensions: ['html', 'htm'] }] }), f = r.filePaths[0]; if (!f) return false; let m;
+    try { if (fs.statSync(f).size > 5e7) throw new Error('za duży'); m = MARKS.addMarks(bookmarks, MARKS.parse(fs.readFileSync(f, 'utf8'))); } catch { say(T('To nie jest plik z zakładkami.'), w); return false; }
+    store.save('bookmarks'); w.changed(); say(T('Zaimportowano: zakładki {m}, historia {h}', { m, h: 0 }), w); return { m, h: 0 };
+  },
   download: (w, act, id) => {
+    if (act === 'clear') { downloads.splice(0, downloads.length, ...downloads.filter((d) => liveDownloads.has(d.id) || (d.priv && !w.priv))); keepDownloads(); return tell('downloads', true); }
     const i = downloads.findIndex((d) => d.id === id), d = downloads[i], l = liveDownloads.get(id); if (!d) return;
     if (act === 'pause' && l) l.item.pause(); if (act === 'resume' && l) l.item.resume(); if (act === 'cancel' && l) l.item.cancel();
     if (act === 'remove' && !l) { downloads.splice(i, 1); keepDownloads(); } if (act === 'folder') shell.showItemInFolder(d.path);

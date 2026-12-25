@@ -1,0 +1,45 @@
+'use strict';
+/* Zakładki i historia z przeglądarek zainstalowanych na tym komputerze. Czytamy kopie plików, niczego w obcej przeglądarce nie zmieniamy.
+   Haseł nie ruszamy: przeglądarki szyfrują je tylko dla siebie, więc przenosi się je plikiem CSV z ich własnego menedżera. */
+const fs = require('fs'), os = require('os'), path = require('path');
+let sql = null; try { sql = require('node:sqlite'); } catch { /* starszy silnik: tylko zakładki z rodziny Chrome */ }
+const has = (...p) => fs.existsSync(path.join(...p)), json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+function roots(env = process.env, home = os.homedir(), plat = process.platform) {
+  const L = env.LOCALAPPDATA || '', R = env.APPDATA || '', C = env.XDG_CONFIG_HOME || path.join(home, '.config');
+  return (plat === 'win32'
+    ? [['Google Chrome', L, 'Google/Chrome/User Data'], ['Microsoft Edge', L, 'Microsoft/Edge/User Data'], ['Brave', L, 'BraveSoftware/Brave-Browser/User Data'], ['Vivaldi', L, 'Vivaldi/User Data'], ['Chromium', L, 'Chromium/User Data'], ['Opera', R, 'Opera Software/Opera Stable'], ['Opera GX', R, 'Opera Software/Opera GX Stable'], ['Firefox', R, 'Mozilla/Firefox', true]]
+    : [['Google Chrome', C, 'google-chrome'], ['Microsoft Edge', C, 'microsoft-edge'], ['Brave', C, 'BraveSoftware/Brave-Browser'], ['Vivaldi', C, 'vivaldi'], ['Chromium', C, 'chromium'], ['Chromium', home, 'snap/chromium/common/chromium'], ['Opera', C, 'opera'], ['Firefox', home, '.mozilla/firefox', true], ['Firefox', home, 'snap/firefox/common/.mozilla/firefox', true]])
+    .filter((x) => x[1]).map(([name, base, dir, fox]) => ({ name, dir: path.join(base, dir), fox: !!fox }));
+}
+function sources(list = roots()) {
+  const out = [];
+  for (const r of list) try {
+    const base = r.fox && has(r.dir, 'Profiles') ? path.join(r.dir, 'Profiles') : r.dir; let names = {};
+    if (!r.fox) try { const c = json(path.join(r.dir, 'Local State')).profile.info_cache; for (const k in c) names[k] = String(c[k].name || ''); } catch { /* Opera nie ma listy profili */ }
+    const dirs = ['.', ...fs.readdirSync(base, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)], found = dirs.filter((d) => (r.fox ? sql && has(base, d, 'places.sqlite') : (d === '.' || d === 'Default' || /^Profile \d+$/.test(d)) && (has(base, d, 'Bookmarks') || (sql && has(base, d, 'History')))));
+    for (const d of found) out.push({ id: path.join(base, d), name: r.name, profile: found.length > 1 ? (r.fox ? d.replace(/^[^.]*\./, '') : names[d] || d) : '', fox: r.fox, at: Math.max(...['places.sqlite', 'History', 'Bookmarks'].map((f) => { try { return fs.statSync(path.join(base, d, f)).mtimeMs; } catch { return 0; } })) });
+  } catch { /* tej przeglądarki tu nie ma */ }
+  return out.sort((a, b) => b.at - a.at);
+}
+function query(file, tmp, jobs) { // działająca przeglądarka trzyma plik, więc pytamy kopię
+  const dir = fs.mkdtempSync(path.join(tmp, 'import-')); let db;
+  try { const to = path.join(dir, 'x.sqlite'); fs.copyFileSync(file, to); for (const s of ['-wal', '-journal']) if (fs.existsSync(file + s)) fs.copyFileSync(file + s, to + s); db = new sql.DatabaseSync(to); return jobs.map((q) => db.prepare(q).all()); }
+  finally { try { if (db) db.close(); } catch { /* zamknięta */ } fs.rmSync(dir, { recursive: true, force: true }); }
+}
+const EPOCH = 11644473600000; // Chrome liczy mikrosekundy od 1601 roku
+function chromeMarks(file) {
+  const out = [], r = json(file).roots || {};
+  const walk = (n, f, deep) => { for (const x of (n && n.children) || []) { if (x.type === 'url') out.push({ url: x.url, title: x.name, t: Math.max(0, Math.round(+x.date_added / 1000 - EPOCH) || 0), f }); else if (deep < 30) walk(x, x.name || f, deep + 1); } };
+  for (const k of ['bookmark_bar', 'other', 'synced', ...Object.keys(r).filter((k) => !['bookmark_bar', 'other', 'synced', 'trash'].includes(k))]) if (r[k] && typeof r[k] === 'object') walk(r[k], '', 0);
+  return out;
+}
+function read(src, tmp) {
+  if (src.fox) { const [marks, history] = query(path.join(src.id, 'places.sqlite'), tmp, [
+    "SELECT p.url url, b.title title, b.dateAdded/1000 t, CASE WHEN d.guid IN ('menu________','toolbar_____','unfiled_____','mobile______') THEN '' ELSE d.title END f FROM moz_bookmarks b JOIN moz_places p ON p.id=b.fk JOIN moz_bookmarks d ON d.id=b.parent LEFT JOIN moz_bookmarks g ON g.id=d.parent WHERE b.type=1 AND coalesce(g.guid,'')<>'tags________' ORDER BY b.parent,b.position LIMIT 20000",
+    'SELECT url, title, last_visit_date/1000 t FROM moz_places WHERE hidden=0 AND last_visit_date>0 ORDER BY last_visit_date DESC LIMIT 8000']); return { marks, history }; }
+  let marks = [], history = []; const b = path.join(src.id, 'Bookmarks'), h = path.join(src.id, 'History');
+  if (fs.existsSync(b)) marks = chromeMarks(b);
+  if (sql && fs.existsSync(h)) [history] = query(h, tmp, [`SELECT url, title, last_visit_time/1000-${EPOCH} t FROM urls WHERE hidden=0 AND last_visit_time>0 ORDER BY last_visit_time DESC LIMIT 8000`]);
+  return { marks, history };
+}
+module.exports = { roots, sources, read, chromeMarks, sql: () => sql };
