@@ -28,7 +28,7 @@ Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego po
 - 14 języków, tryb jasny, ciemny i jak w systemie.
 
 ## Wersja na Androida
-Ma silnik Firefoksa (GeckoView) i wbudowany uBlock Origin, a do tego te same ostrzeżenia przed oszustwami, osobny Facebook, szyfrowany DNS, tryb rodzinny, zakładki, historię, karty prywatne i pobieranie. Hasła wpisuje menedżer haseł z telefonu (np. Google albo Bitwarden); własnego sejfu haseł na telefonie jeszcze nie ma.
+Ma silnik Firefoksa (GeckoView) i wbudowany uBlock Origin, a do tego te same ostrzeżenia przed oszustwami, osobny Facebook, szyfrowany DNS, tryb rodzinny, zakładki, historię, karty prywatne i pobieranie. Ma też własny menedżer haseł, taki sam jak na komputerze, z odblokowaniem odciskiem palca. Hasła z komputera i telefonu nie łączą się same: przenosi się je plikiem CSV. Zamiast niego można używać menedżera z telefonu (np. Google albo Bitwarden).
 
 ## Czego jeszcze nie ma
 - synchronizacji między urządzeniami i importu zakładek,

@@ -1,12 +1,14 @@
-Wspólny filtr oszustw Paker, ten sam co w Bezpiecznej Poczcie i Bezpiecznych Komunikatorach.
+Menedżer haseł także na telefonie.
 
-- w rozmowach na Facebooku, Messengerze, WhatsAppie, Telegramie, Discordzie, LinkedInie, Slacku, Teams, OLX i Vinted: ostrzeżenia przed dopłatą do paczki, prośbą o BLIK lub kod, „mam nowy numer”, fałszywą wygraną, pracą za polubienia i fałszywym kupującym
-- na Facebooku, Instagramie i X zakrywa także fałszywe oferty pracy, nagrody i cudowne leki w reklamach
-- „Rozumiem” zapamiętuje wiadomość, więc nie ostrzega o niej drugi raz
-- wyjaśnienia w 14 językach
+- proponuje zapisanie hasła po zalogowaniu i wypełnia je po dotknięciu klucza w pasku adresu
+- podaje hasło tylko właściwej stronie, więc podrobiona strona go nie dostanie
+- wymyśla silne hasła i sprawdza, które są słabe, powtórzone lub wyciekły
+- hasła są zaszyfrowane hasłem głównym; można je odblokowywać odciskiem palca lub twarzą (Android 10 i nowszy)
+- blokuje się po zgaszeniu ekranu i po 15 minutach bez użycia
+- import i eksport pliku CSV, także do przeniesienia haseł z komputera
 
-Rozmowy ocenia tylko Twoje urządzenie. Filtr może się pomylić i nie wykryje każdego oszustwa.
+Hasła z komputera i telefonu nie łączą się same. Zapomnianego hasła głównego nie da się odzyskać.
 
-Shared Paker scam filter, the same as in Safe Mail and Safe Messengers. Chats are checked only on your device.
+The password manager is now on Android too: encrypted with your main password, fingerprint unlock, fills only on the right site, CSV import and export.
 
 Uwagi / feedback: pakersoft@gmail.com

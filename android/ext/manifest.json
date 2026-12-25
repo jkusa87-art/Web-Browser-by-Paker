@@ -5,7 +5,7 @@
   "browser_specific_settings": { "gecko": { "id": "straznik@pakersoft.com" } },
   "permissions": ["<all_urls>", "webRequest", "webRequestBlocking", "tabs", "storage", "unlimitedStorage", "nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons"],
   "background": { "scripts": ["modules.js", "i18n.js", "background.js"], "persistent": true },
-  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["oszustwa.js", "social.js", "content.js"], "run_at": "document_start", "all_frames": true }],
+  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["oszustwa.js", "social.js", "content.js", "passwords.js"], "run_at": "document_start", "all_frames": true }],
   "web_accessible_resources": ["stop.html"],
   "icons": { "128": "icon.png" }
 }
