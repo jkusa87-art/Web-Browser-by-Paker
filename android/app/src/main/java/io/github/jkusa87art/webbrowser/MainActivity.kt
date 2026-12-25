@@ -93,6 +93,7 @@ class MainActivity : Activity() {
     private var pending: String? = null
     private var defaultAction: WebExtension.Action? = null
     private var popup: Dialog? = null
+    private var over = false
     private lateinit var vault: Vault
     private class Frame(val f: Int, val n: Int, val url: String, val port: WebExtension.Port)
     private val frames = HashMap<Int, Frame>()
@@ -148,11 +149,13 @@ class MainActivity : Activity() {
 
     private fun place() {
         val t = tabs[shown]; val full = fullTab != 0 && fullTab == shown
-        if (t == null) { gecko.visibility = View.GONE; return }
+        if (t == null) { gecko.visibility = View.GONE; order(); return }
         if (gecko.session !== t.session) { val old = tabs.values.find { it.session === gecko.session }; gecko.releaseSession(); old?.session?.setActive(false); gecko.setSession(t.session); t.session.setActive(true); runtime?.webExtensionController?.let { c -> old?.let { c.setTabActive(it.session, false) }; c.setTabActive(t.session, true) } }
         gecko.layoutParams = if (full) FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) else FrameLayout.LayoutParams(maxOf(1, box[2]), maxOf(1, box[3])).apply { leftMargin = box[0]; topMargin = box[1] }
-        gecko.visibility = View.VISIBLE; if (full) gecko.bringToFront()
+        gecko.visibility = View.VISIBLE; order()
     }
+    /** Strona jest na wierzchu i dostaje dotyk; okno programu wychodzi nad nią tylko na czas menu, pytania lub podpowiedzi. */
+    private fun order() { val top = if (tabs[shown] != null && (!over || (fullTab != 0 && fullTab == shown))) gecko else web; if (stage.getChildAt(stage.childCount - 1) !== top) top.bringToFront() }
     private fun fullScreen(n: Int, on: Boolean) {
         fullTab = if (on) n else 0; event("full", json("on" to on))
         if (Build.VERSION.SDK_INT >= 30) window.insetsController?.let { if (on) { it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; it.hide(WindowInsets.Type.systemBars()) } else it.show(WindowInsets.Type.systemBars()) }
@@ -316,7 +319,7 @@ class MainActivity : Activity() {
             "desktop", "mobile" -> { s.settings.userAgentMode = if (a == "desktop") GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE; s.settings.viewportMode = if (a == "desktop") GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE; s.reload() }
             "pdf" -> s.saveAsPdf().accept({ b -> if (b != null) save((Uri.parse(t.url).host ?: "strona") + ".pdf", "application/pdf", b, 0, Uri.parse(t.url).host.orEmpty(), t.priv) }, { Log.w(TAG, "pdf") }) } } }
         @JavascriptInterface fun find(n: Int, q: String, back: Boolean) { ui { val f = tabs[n]?.session?.finder ?: return@ui; if (q.isEmpty()) f.clear() else { f.displayFlags = GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL; f.find(q, if (back) GeckoSession.FINDER_FIND_BACKWARDS else GeckoSession.FINDER_FIND_FORWARD).accept { r -> if (r != null) event("found", json("n" to r.current, "all" to r.total)) } } } }
-        @JavascriptInterface fun over(on: Boolean) { ui { if (on) web.bringToFront() else if (shown != 0) gecko.bringToFront() else web.bringToFront() } }
+        @JavascriptInterface fun over(on: Boolean) { ui { over = on; order() } }
         @JavascriptInterface fun rect(x: Double, y: Double, w: Double, h: Double) { val d = resources.displayMetrics.density; ui { box = intArrayOf(Math.round(x * d).toInt(), Math.round(y * d).toInt(), Math.round(w * d).toInt(), Math.round(h * d).toInt()); place() } }
         @JavascriptInterface fun shield(n: Int) { ui { val t = tabs[n] ?: return@ui; val a = t.action?.let { x -> defaultAction?.let { x.withDefault(it) } ?: x } ?: defaultAction ?: return@ui; a.click() } }
         @JavascriptInterface fun settings(s: String) { val o = JSONObject(s); ui { family = o.optBoolean("family"); fbBox = o.optBoolean("fbBox", true); val r = runtime!!
