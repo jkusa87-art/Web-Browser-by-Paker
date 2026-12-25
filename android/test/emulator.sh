@@ -8,7 +8,7 @@ want() { for n in $(seq 1 "${3:-30}"); do if log | grep -Eq "$2"; then echo "✓
 maybe() { local f=$fail; want "$@" || { echo '  (strona z internetu: tylko informacja)'; log | tail -4 | cut -c1-200; fail=$f; }; }
 go() { adb shell am start -a android.intent.action.VIEW -d "'$1'" -n $pkg/.MainActivity >/dev/null; }
 command -v convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null
-adb install -r -g /tmp/test.apk >/dev/null; adb logcat -c; adb shell am start -W -n $pkg/.MainActivity | grep TotalTime
+for n in 1 2 3 4 5 6; do adb install -r -g /tmp/test.apk >/dev/null 2>&1 && break; echo "emulator jeszcze niegotowy ($n)"; sleep 15; done; adb shell pm path $pkg || { echo '✗ instalacja'; exit 1; } adb logcat -c; adb shell am start -W -n $pkg/.MainActivity | grep TotalTime
 want 'uBlock Origin działa' 'uBlock [0-9]'; want 'strażnik działa' 'type":"ready' ; sleep 3; shot start
 want 'listy ostrzeżeń pobrane' 'pelne' 60; log | grep 'lists' | head -5; adb logcat -d | grep -iE 'GeckoConsole|JavaScript Error' | grep -v 'uBlock' | head -8 | cut -c1-300
 # dotyk: zaraz po starcie, zanim ktokolwiek otworzy menu
