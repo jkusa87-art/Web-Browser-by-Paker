@@ -1,0 +1,17 @@
+name: Próba Android
+on: { push: { branches: ['test-android-*'] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - env: { KS: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}", KP: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}", GH_TOKEN: "${{ github.token }}" }
+        run: |
+          echo "INFO klucz: $([[ -n "$KS" && -n "$KP" ]] && echo jest || echo brak)"
+          for a in geckoview geckoview-omni; do echo "INFO $a $(curl -s https://maven.mozilla.org/maven2/org/mozilla/geckoview/$a/maven-metadata.xml | grep -o '<version>[^<]*' | sed 's/<version>//' | sort -V | tail -4 | tr '\n' ' ')"; done
+          v=$(curl -s https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/maven-metadata.xml | grep -o '<version>[^<]*' | sed 's/<version>//' | sort -V | tail -1)
+          curl -s "https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/$v/geckoview-$v.pom" | grep -A3 "<dependency>\|kotlin" | tr -d ' \n' | cut -c1-3000 | sed 's/^/INFO pom /'; echo
+          curl -sL "https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/$v/geckoview-$v.aar" -o g.aar; ls -la g.aar; unzip -q g.aar -d g; cat g/AndroidManifest.xml | grep -i sdk | sed 's/^/INFO /'; cat g/META-INF/com/android/build/gradle/aar-metadata.properties | sed 's/^/INFO /'; unzip -l g.aar | grep '\.so\|omni' | sed 's/^/INFO /'
+          mkdir j; cd j; unzip -q ../g/classes.jar; for c in 'WebExtensionController' 'WebExtension$ActionDelegate' 'WebExtension$Action' 'WebExtension$MessageDelegate' 'WebExtension$Port' 'GeckoSession$NavigationDelegate' 'GeckoSession$ContentDelegate' 'GeckoSession$ProgressDelegate' 'GeckoSession$PermissionDelegate' 'GeckoSession$PermissionDelegate$ContentPermission' 'GeckoSession$HistoryDelegate' 'GeckoSession$HistoryDelegate$HistoryList' 'GeckoSession$MediaDelegate' 'GeckoSessionSettings$Builder' 'GeckoRuntimeSettings$Builder' 'GeckoRuntimeSettings' 'ContentBlocking$Settings$Builder' 'SessionFinder' 'StorageController' 'WebResponse' 'GeckoSession' 'GeckoView' 'WebExtension$SessionController' 'GeckoSession$PromptDelegate' 'GeckoPreferenceController'; do echo "JAVAP == $c"; javap -cp . "org.mozilla.geckoview.$c" | grep public | sed 's/org.mozilla.geckoview.//g; s/java.lang.//g; s/public //; s/^/JAVAP/' ; done
+          gh api repos/gorhill/uBlock/releases/latest --jq '"INFO ubo "+.tag_name, (.assets[]|"INFO "+.name+" "+(.size|tostring)+" "+(.digest//""))'
+          echo "INFO $(ls $ANDROID_HOME/platforms | tr '\n' ' ') $(ls $ANDROID_HOME/build-tools | tr '\n' ' ') $(ls $ANDROID_HOME/system-images 2>/dev/null)"; gradle --version | grep -i gradle | sed 's/^/INFO /'
