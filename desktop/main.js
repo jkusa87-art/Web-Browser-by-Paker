@@ -19,10 +19,10 @@ const UI = pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href;
 const REPO = 'jkusa87-art/Web-Browser-by-Paker';
 const store = require('./lib/store')(app.getPath('userData'));
 const saveDir = require('./lib/paker-folder')('Przeglądarka Internetowa', 'Web Browser');
-const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', passwords: true, pwNever: [], oldWarned: false, sleep: 'auto', family: false, familyAllow: [], familyBlock: [] };
+const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', passwords: true, pwNever: [], oldWarned: false, wall: '', sleep: 'auto', family: false, familyAllow: [], familyBlock: [] };
 const cfg = store.get('settings', {}); for (const k in DEFAULTS) if (typeof cfg[k] !== typeof DEFAULTS[k]) cfg[k] = structuredClone(DEFAULTS[k]);
 if (cfg.cookies3) app.commandLine.appendSwitch('enable-features', 'ForceThirdPartyCookieBlockingEnabled'); // obce ciasteczka blokuje sam silnik; ciasteczka partycjonowane (osobne dla każdej strony) działają dalej
-const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {});
+const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {}), pins = store.get('pins', []), PIN = require('./lib/pins');
 const vaultFile = path.join(app.getPath('userData'), 'vault.json'), vault = require('./lib/vault')(vaultFile), VAULT = vault.exists(); // sejf włącza się przy starcie programu
 const P = require('./lib/passwords'), pw = P.create(path.join(app.getPath('userData'), 'passwords.json'));
 const family = F.create({ config: () => cfg });
@@ -426,12 +426,15 @@ const COMMANDS = {
   },
   answer: (w, id, v) => { const a = asks.get(id); if (a && a.w === w) { asks.delete(id); a.done(v === true || v === false || v === null || v === 'never' ? v : v && typeof v === 'object' ? { user: String(v.user || ''), pass: String(v.pass || '') } : null); } },
   suggest: (w, q) => { q = String(q || '').trim().toLowerCase(); if (!q) return []; const seen = new Set(), out = []; const words = q.split(/\s+/); for (const [list, star] of [[bookmarks, true], [w.priv ? [] : history, false]]) for (const x of list) { if (out.length >= 6) break; const s = (x.title + ' ' + x.url).toLowerCase(), key = x.url.replace(/[#/]+$/, ''); if (!seen.has(key) && words.every((v) => s.includes(v))) { seen.add(key); out.push({ ...pick(x), star }); } } return out; },
-  home: (w) => { const n = new Map(); if (!w.priv) for (const x of history.slice(0, 3000)) { let o; try { o = new URL(x.url).origin; } catch { continue; } const e = n.get(o) || { url: o + '/', title: A.host(x.url), n: 0 }; e.n++; n.set(o, e); } return { marks: bookmarks.slice(0, 24).map(pick), top: [...n.values()].sort((a, b) => b.n - a.n).slice(0, 12).map(pick), blocked: cfg.blocked }; },
+  home: (w) => { const n = new Map(); if (!w.priv) for (const x of history.slice(0, 3000)) { let o; try { o = new URL(x.url).origin; } catch { continue; } const e = n.get(o) || { url: o + '/', title: A.host(x.url), n: 0 }; e.n++; n.set(o, e); } return { pins: pins.map(pick), wall: cfg.wall, marks: bookmarks.slice(0, 24).map(pick), top: [...n.values()].sort((a, b) => b.n - a.n).slice(0, 12).map(pick), blocked: cfg.blocked }; },
+  pinPut: (w, old, v) => { const r = PIN.put(pins, String(old || ''), v); if (r) say(r === 'max' ? T('Skrótów może być najwyżej {n}.', { n: PIN.MAX }) : T('To nie wygląda na adres strony.'), w); else store.save('pins'); return !r; }, pinDel: (w, u) => { PIN.remove(pins, u); store.save('pins'); }, pinLeft: (w, u) => { PIN.left(pins, u); store.save('pins'); },
+  pinPage: (w) => { const t = w.active; if (t && !t.page && /^https?:/.test(t.url) && COMMANDS.pinPut(w, '', { url: t.url, title: PIN.short(t.title, t.url) })) say(T('Dodano do skrótów na stronie startowej'), w); },
+  wall: () => store.get('wall', {}).img || '', wallSet: (w, id, img) => { if (!PIN.WALLS.includes(id) || (id === 'own' && !PIN.picture(img))) return false; store.set('wall', id === 'own' ? { img } : {}); cfg.wall = id; store.save('settings'); return true; },
   bookmarks: () => bookmarks.map(pick), history: (w, q) => { q = String(q || '').toLowerCase(); return history.filter((x) => !q || (x.title + ' ' + x.url).toLowerCase().includes(q)).slice(0, 500).map(pick); },
   unmark: (w, u) => { const i = bookmarks.findIndex((b) => b.url === u); if (i >= 0) bookmarks.splice(i, 1); store.save('bookmarks'); w.changed(); }, forget: async (w, u, t) => { if (cfg.family && !(await parent(w))) return; const i = history.findIndex((x) => x.url === u && x.t === t); if (i >= 0) history.splice(i, 1); store.save('history'); },
   clear: async (w, what) => {
     if (cfg.family && !(await parent(w))) return false;
-    if (what === 'history') { history.length = 0; store.save('history'); const inUse = new Set(bookmarks.map((b) => A.host(b.url))); for (const k in icons) if (!inUse.has(k)) delete icons[k]; store.save('icons'); store.set('session', []); for (const x of wins) { x.closed = []; x.changed(); } }
+    if (what === 'history') { history.length = 0; store.save('history'); const inUse = new Set(bookmarks.concat(pins).map((b) => A.host(b.url))); for (const k in icons) if (!inUse.has(k)) delete icons[k]; store.save('icons'); store.set('session', []); for (const x of wins) { x.closed = []; x.changed(); } }
     if (what === 'cookies') for (const s of [webSession(), fbSession()]) { await s.clearStorageData(); await s.clearCache(); await s.clearAuthCache(); }
     return true;
   },
