@@ -3,6 +3,7 @@
 if (/^https?:$/.test(location.protocol)) {
   const { ipcRenderer, webFrame } = require('electron');
   let r = null; try { r = ipcRenderer.sendSync('shield-start'); } catch { /* okno zamykane */ }
+  if (r && r.store) try { if (!sessionStorage.length) for (const [k, v] of Object.entries(JSON.parse(r.store))) sessionStorage.setItem(k, v); } catch { /* strona bez pamięci sesji */ } // obudzona karta odzyskuje dane sesji, zanim ruszą skrypty strony
   /* Sygnały dla ochrony przed oszustwami: jakie pola ma strona i co obiecuje. Ocena odbywa się na komputerze. */
   if (r && r.guard) {
     const has = (q) => !!document.querySelector(q), near = (re) => [...document.querySelectorAll('input:not([type=hidden])')].slice(0, 60).some((i) => re.test([i.name, i.id, i.placeholder, i.autocomplete, i.getAttribute('aria-label'), i.labels && i.labels[0] && i.labels[0].textContent].join(' '))); let last = '';
@@ -22,6 +23,9 @@ if (/^https?:$/.test(location.protocol)) {
     window.addEventListener('click', (e) => { if (e.isTrusted && e.target && e.target.closest && e.target.closest('button,input[type=submit],input[type=button],[role=button],a')) grab(); }, true);
     window.addEventListener('DOMContentLoaded', () => { scan(); new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'style', 'class', 'hidden', 'disabled'] }); }, { once: true });
     const type = (e, v) => { if (!e || e.value === v) return; e.focus(); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+    /* wpisany, a niewysłany tekst: takiej karty nie wolno uśpić */
+    const dirty = new Set(); let typed = false; const tell = () => { let now = false; for (const e of dirty) { if (!e.isConnected) dirty.delete(e); else if (e.isContentEditable ? e.textContent.trim() : e.value !== e.defaultValue && e.value.trim()) now = true; } if (now !== typed) { typed = now; ipcRenderer.send('pw-typed', now); } };
+    window.addEventListener('input', (e) => { const t = e.isTrusted && e.composedPath()[0]; if (!t || !t.tagName || !(t.isContentEditable || t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type !== 'search')) || /^(q|s|query|search|search_query)$/i.test(t.name || '') || t.closest('[role=search]')) return; dirty.add(t); tell(); }, true); document.addEventListener('visibilitychange', tell);
     ipcRenderer.on('pw-fill', (e, d) => { const ps = passes(); if (d.user) type(ps.length ? userOf(ps[0]) : names()[0], d.user); if (!d.pass || !ps.length) return; let to = [ps.find((x) => x.autocomplete === 'current-password') || ps[0]]; if (d.fresh) { to = ps.filter((x) => x.autocomplete === 'new-password'); if (!to.length) to = ps.length > 2 ? ps.slice(1) : ps; } for (const x of to) type(x, d.pass); });
   }
   if (r && r.social) webFrame.executeJavaScriptInIsolatedWorld(1207, [{ code: r.social }]).catch(() => {}); // strażnik Facebooka i komunikatorów (lib/social.js)

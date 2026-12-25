@@ -44,6 +44,7 @@ import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
@@ -62,7 +63,10 @@ import javax.crypto.spec.PBEKeySpec
  * a strony pokazuje silnik Firefoksa (GeckoView) z wbudowanym uBlock Origin i strażnikiem przed oszustwami (assets/straznik).
  */
 class MainActivity : Activity() {
-    private class Tab(val n: Int, val session: GeckoSession, val ctx: String, val priv: Boolean) { var kept = false; var url = ""; var action: WebExtension.Action? = null; var desktop = false }
+    private class Tab(val n: Int, val session: GeckoSession, val ctx: String, val priv: Boolean) { var kept = false; var url = ""; var action: WebExtension.Action? = null; var desktop = false; var state: GeckoSession.SessionState? = null; var live = false }
+    /** Uśpiona karta: bez silnika, z zapamiętaną historią Wstecz/Dalej, przewinięciem i formularzami. */
+    private class Nap(val state: GeckoSession.SessionState, val desktop: Boolean)
+    private val naps = HashMap<Int, Nap>()
     private class Load(val o: JSONObject) { @Volatile var cancel = false }
 
     companion object {
@@ -191,8 +195,8 @@ class MainActivity : Activity() {
         override fun onConnect(p: WebExtension.Port) {
             val x = Frame(ids.getAndIncrement(), n, p.sender.url, p); frames[x.f] = x
             p.setDelegate(object : WebExtension.PortDelegate {
-                override fun onPortMessage(m: Any, port: WebExtension.Port) { val o = m as? JSONObject ?: return; when (o.optString("type")) { "pw-form" -> { Log.i(TAG, "formularz: " + o.optString("d")); event("pwform", json("n" to n, "f" to x.f, "url" to x.url, "kind" to o.optString("d"))) }; "pw-save" -> event("pwsave", json("n" to n, "f" to x.f, "url" to x.url, "d" to o.optJSONObject("d"))) } }
-                override fun onDisconnect(port: WebExtension.Port) { frames.remove(x.f); event("pwform", json("n" to n, "f" to x.f, "kind" to "")) }
+                override fun onPortMessage(m: Any, port: WebExtension.Port) { val o = m as? JSONObject ?: return; when (o.optString("type")) { "pw-form" -> { Log.i(TAG, "formularz: " + o.optString("d")); event("pwform", json("n" to n, "f" to x.f, "url" to x.url, "kind" to o.optString("d"))) }; "pw-typed" -> event("pwtyped", json("n" to n, "f" to x.f, "on" to o.optBoolean("d"))); "pw-save" -> event("pwsave", json("n" to n, "f" to x.f, "url" to x.url, "d" to o.optJSONObject("d"))) } }
+                override fun onDisconnect(port: WebExtension.Port) { frames.remove(x.f); event("pwtyped", json("n" to n, "f" to x.f, "on" to false)); event("pwform", json("n" to n, "f" to x.f, "kind" to "")) }
             })
         }
     }
@@ -221,7 +225,8 @@ class MainActivity : Activity() {
             override fun onKill(session: GeckoSession) { gone(n) }
         }
         s.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) { tell(n, "loading" to true, "start" to true) }
+            override fun onPageStart(session: GeckoSession, url: String) { t.live = false; tell(n, "loading" to true, "start" to true, "media" to false) }
+            override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) { t.state = state }
             override fun onPageStop(session: GeckoSession, ok: Boolean) { tell(n, "loading" to false); Log.i(TAG, "strona gotowa: $ok ${t.url.take(120)}") }
         }
         s.navigationDelegate = object : GeckoSession.NavigationDelegate {
@@ -240,6 +245,12 @@ class MainActivity : Activity() {
             }
             override fun onLoadError(session: GeckoSession, url: String?, e: WebRequestError): GeckoResult<String>? { tell(n, "error" to json("kind" to if (e.category == WebRequestError.ERROR_CATEGORY_SECURITY) "cert" else "load", "code" to e.code.toString(), "url" to url.orEmpty())); return null }
         }
+        s.mediaSessionDelegate = object : MediaSession.Delegate {
+            override fun onPlay(session: GeckoSession, m: MediaSession) { tell(n, "media" to true) }
+            override fun onPause(session: GeckoSession, m: MediaSession) { tell(n, "media" to false) }
+            override fun onStop(session: GeckoSession, m: MediaSession) { tell(n, "media" to false) }
+            override fun onDeactivated(session: GeckoSession, m: MediaSession) { tell(n, "media" to false) }
+        }
         s.permissionDelegate = object : GeckoSession.PermissionDelegate {
             override fun onAndroidPermissionsRequest(session: GeckoSession, p: Array<out String>?, cb: GeckoSession.PermissionDelegate.Callback) { grant(p.orEmpty().toList()) { if (it) cb.grant() else cb.reject() } }
             override fun onContentPermissionRequest(session: GeckoSession, p: GeckoSession.PermissionDelegate.ContentPermission): GeckoResult<Int>? {
@@ -249,12 +260,12 @@ class MainActivity : Activity() {
             }
             override fun onMediaPermissionRequest(session: GeckoSession, uri: String, v: Array<out GeckoSession.PermissionDelegate.MediaSource>?, a: Array<out GeckoSession.PermissionDelegate.MediaSource>?, cb: GeckoSession.PermissionDelegate.MediaCallback) {
                 val what = ArrayList<String>(); val need = ArrayList<String>(); if (!v.isNullOrEmpty()) { what.add("kamera"); need.add(Manifest.permission.CAMERA) }; if (!a.isNullOrEmpty()) { what.add("mikrofon"); need.add(Manifest.permission.RECORD_AUDIO) }
-                ask(json("perm" to origin(uri), "what" to JSONArray(what), "yes" to "Zezwól", "no" to "Blokuj", "priv" to priv)) { ok -> if (!ok) cb.reject() else grant(need) { g -> if (g) cb.grant(v?.firstOrNull(), a?.firstOrNull()) else cb.reject() } }
+                ask(json("perm" to origin(uri), "what" to JSONArray(what), "yes" to "Zezwól", "no" to "Blokuj", "priv" to priv)) { ok -> if (!ok) cb.reject() else grant(need) { g -> if (g) t.live = true; if (g) cb.grant(v?.firstOrNull(), a?.firstOrNull()) else cb.reject() } }
             }
         }
         return t
     }
-    private fun gone(n: Int) { tabs.remove(n)?.let { if (gecko.session === it.session) gecko.releaseSession(); try { it.session.close() } catch (e: Exception) { /* już zamknięta */ } }; if (fullTab == n) fullScreen(n, false); event("gone", json("n" to n)) }
+    private fun gone(n: Int) { tabs.remove(n)?.let { it.state?.let { s -> naps[n] = Nap(s, it.desktop) }; if (gecko.session === it.session) gecko.releaseSession(); try { it.session.close() } catch (e: Exception) { /* już zamknięta */ } }; if (fullTab == n) fullScreen(n, false); event("gone", json("n" to n)) }
     private fun origin(u: String): String { val x = Uri.parse(u); return x.scheme + "://" + x.host + if (x.port > 0) ":" + x.port else "" }
 
     /** Strona prosi o inny program: pytamy i nigdy nie otwieramy wskazanego przez nią okna wprost. */
@@ -322,11 +333,17 @@ class MainActivity : Activity() {
         @JavascriptInterface fun focusUi() { ui { web.requestFocus() } }
         @JavascriptInterface fun started() { ui { started = true; tellLoads(); pending?.let { event("intent", json("url" to it)) }; pending = null } }
         @JavascriptInterface fun create(priv: Boolean, ctx: String): Int { val n = ids.getAndIncrement(); ui { val s = GeckoSession(settingsFor(priv, ctx)); attach(n, s, ctx, priv); s.open(runtime!!) }; return n }
-        @JavascriptInterface fun kill(n: Int) { ui { val t = tabs.remove(n) ?: return@ui; if (fullTab == n) fullScreen(n, false); if (gecko.session === t.session) { gecko.releaseSession(); gecko.visibility = View.GONE }; t.session.close() } }
+        @JavascriptInterface fun memory(): String { val m = android.app.ActivityManager.MemoryInfo(); getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(m); return json("low" to m.lowMemory, "total" to m.totalMem).toString() }
+        /** Usypia kartę w tle; gdy trwa rozmowa albo nie ma czego zapamiętać, karta zostaje. */
+        @JavascriptInterface fun sleep(n: Int) { ui { val t = tabs[n] ?: return@ui; if (n == shown || t.live) return@ui; t.session.flushSessionState(); main.postDelayed({ val s = t.state; if (tabs[n] === t && n != shown && !t.live && s != null && s.isNotEmpty()) { tabs.remove(n); if (gecko.session === t.session) gecko.releaseSession(); naps[n] = Nap(s, t.desktop); t.session.close(); Log.i(TAG, "karta uśpiona: ${t.url.take(120)}"); event("slept", json("n" to n)) } }, 1500) } }
+        @JavascriptInterface fun wake(old: Int, priv: Boolean, ctx: String, url: String): Int { val n = ids.getAndIncrement(); ui { val p = naps.remove(old); val s = GeckoSession(settingsFor(priv, ctx)); val t = attach(n, s, ctx, priv)
+            if (p?.desktop == true) { t.desktop = true; s.settings.userAgentMode = GeckoSessionSettings.USER_AGENT_MODE_DESKTOP; s.settings.viewportMode = GeckoSessionSettings.VIEWPORT_MODE_DESKTOP }
+            s.open(runtime!!); if (p != null) { s.restoreState(p.state); Log.i(TAG, "karta obudzona") } else s.loadUri(url); place() }; return n }
+        @JavascriptInterface fun kill(n: Int) { ui { naps.remove(n); val t = tabs.remove(n) ?: return@ui; if (fullTab == n) fullScreen(n, false); if (gecko.session === t.session) { gecko.releaseSession(); gecko.visibility = View.GONE }; t.session.close() } }
         @JavascriptInterface fun show(n: Int) { ui { shown = n; place() } }
         @JavascriptInterface fun open(n: Int, u: String) { ui { tabs[n]?.session?.loadUri(u) } }
         @JavascriptInterface fun act(n: Int, a: String) { ui { val t = tabs[n] ?: return@ui; val s = t.session; when (a) { "back" -> s.goBack(); "forward" -> s.goForward(); "reload" -> s.reload(); "stop" -> s.stop(); "print" -> s.printPageContent(); "sync" -> tell(n, "url" to t.url)
-            "desktop", "mobile" -> { s.settings.userAgentMode = if (a == "desktop") GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE; s.settings.viewportMode = if (a == "desktop") GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE; s.reload() }
+            "desktop", "mobile" -> { t.desktop = a == "desktop"; s.settings.userAgentMode = if (a == "desktop") GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE; s.settings.viewportMode = if (a == "desktop") GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE; s.reload() }
             "pdf" -> s.saveAsPdf().accept({ b -> if (b != null) save((Uri.parse(t.url).host ?: "strona") + ".pdf", "application/pdf", b, 0, Uri.parse(t.url).host.orEmpty(), t.priv) }, { Log.w(TAG, "pdf") }) } } }
         @JavascriptInterface fun find(n: Int, q: String, back: Boolean) { ui { val f = tabs[n]?.session?.finder ?: return@ui; if (q.isEmpty()) f.clear() else { f.displayFlags = GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL; f.find(q, if (back) GeckoSession.FINDER_FIND_BACKWARDS else GeckoSession.FINDER_FIND_FORWARD).accept { r -> if (r != null) event("found", json("n" to r.current, "all" to r.total)) } } } }
         @JavascriptInterface fun over(on: Boolean) { ui { over = on; order() } }
