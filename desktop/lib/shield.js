@@ -40,7 +40,7 @@ function clean(u) { const i = u.indexOf('?'); if (i < 0) return u; const h = u.i
 const css = (list) => list.map((s) => s + '{display:none!important}').join('\n');
 
 function create({ dir, fetchText, isOff, onBlocked, enabled, cookies, gate, rewrite, headers }) {
-  const own = path.join(dir, 'filters');
+  const own = path.join(dir, N.bits32 ? 'filters-32' : 'filters'); // zapisany silnik nie przenosi się między wersją 64- i 32-bitową
   let set = null, date = 0, busy = null;
   function load() {
     for (const d of [own, BUNDLED]) { try { set = loadSet(d); date = d === own ? fs.statSync(path.join(d, 'main.bin')).mtimeMs : 0; break; } catch { /* brak albo starszy format */ } }

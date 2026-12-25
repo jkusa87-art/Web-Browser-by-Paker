@@ -9,6 +9,7 @@ function call(op, e, fields) {
 }
 const old = new FinalizationRegistry((id) => call(8, id, [])), keep = (b) => { const h = { id: +b.toString() }; old.register(h, h.id); return h; };
 module.exports = {
+  bits32: true,
   build: (lists, perms) => keep(call(0, 0, lists.flatMap((l, i) => [l, Buffer.from([perms[i]])]))), load: (b) => keep(call(1, 0, [Buffer.from(b)])),
   save: (h) => call(2, h.id, []), resources: (h, s) => { call(3, h.id, [s]); }, check: (h, u, s, t, m) => call(4, h.id, [u, s, t, m]).toString(),
   csp: (h, u, s, t, m) => call(5, h.id, [u, s, t, m]).toString(), cosmetic: (h, u) => call(6, h.id, [u]).toString(), generic: (h, c, i, e) => call(7, h.id, [c, i, e]).toString(),

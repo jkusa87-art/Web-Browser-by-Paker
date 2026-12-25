@@ -14,7 +14,7 @@ if (TEST) { app.setPath('userData', TEST); app.setPath('desktop', TEST); }
 // Wersja przenośna: gdy obok programu jest folder „Dane” z plikiem portable.txt, wszystko (dane i pobrane pliki) zostaje w folderze programu.
 const HOME = path.dirname(process.execPath), PORTABLE = !TEST && process.platform === 'win32' && app.isPackaged && (() => { try { const d = path.join(HOME, 'Dane'); fs.accessSync(path.join(d, 'portable.txt')); fs.writeFileSync(path.join(d, 'zapis.tmp'), ''); fs.unlinkSync(path.join(d, 'zapis.tmp')); return d; } catch { return ''; } })();
 if (PORTABLE) { app.setPath('userData', PORTABLE); app.setPath('desktop', HOME); }
-const OLD = require('./package.json').old === true || process.env.PAKER_OLD === '1', WIN = process.platform === 'win32' ? +require('os').release().split('.')[0] : 0; // OLD: wydanie na starsze systemy Windows; WIN: 5 = XP, 6 = Vista–8.1, 10 = 10 i 11
+const OLD = require('./package.json').old === true || !!process.env.PAKER_OLD, WIN = process.platform === 'win32' ? +require('os').release().split('.')[0] : 0; // OLD: wydanie na starsze systemy Windows; WIN: 5 = XP, 6 = Vista–8.1, 10 = 10 i 11
 const UI = pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href;
 const REPO = 'jkusa87-art/Web-Browser-by-Paker';
 const store = require('./lib/store')(app.getPath('userData'));
@@ -486,7 +486,7 @@ else {
     shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', gate, rewrite: (u) => family.safeUrl(u), headers: (u) => family.headers(u) || {}, isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
     loadGuard(); const urls = urlsFrom(process.argv);
     if (VAULT) unlock(openWindow(), urls); else openWindow({ urls, restore: true, priv: process.argv.includes('--private') });
-    if (OLD && !cfg.oldWarned && ((WIN && WIN < 10) || process.env.PAKER_OLD)) oldNotice();
+    if (OLD && !cfg.oldWarned && ((!TEST && WIN && WIN < 10) || process.env.PAKER_OLD === 'notice')) oldNotice();
     if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1500); setInterval(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1800e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); }
   });
 }

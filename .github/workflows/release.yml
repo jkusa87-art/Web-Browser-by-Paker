@@ -80,7 +80,7 @@ jobs:
         working-directory: desktop
         run: |
           set -euo pipefail
-          node tools/build-wasm.cjs; node tools/build-old.cjs silnik
+          node tools/build-wasm.cjs; node tools/build-old.cjs silnik; PAKER_OLD=1 node tools/build-filters.cjs # od tej chwili lib/filters jest dla silnika 32-bitowego
           PAKER_OLD=1 ./old-engine/electron.exe test/run.cjs --lang=pl
           node tools/build-old.cjs
       - name: Instalator
