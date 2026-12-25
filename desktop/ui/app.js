@@ -35,7 +35,7 @@ function next() {
 }
 
 /* ───── karty ───── */
-let drag = null;
+let drag = null, lastTab = 0;
 function drawTabs() {
   const box = $('tabs'), narrow = (box.clientWidth - 60) / S.tabs.length < 90;
   const kids = S.tabs.map((t, i) => {
@@ -47,6 +47,7 @@ function drawTabs() {
     [ico, el('span', { class: 't' }, name), (t.audible || t.muted) && el('button', { title: T(t.muted ? 'Włącz dźwięk karty' : 'Wycisz kartę'), 'aria-label': T(t.muted ? 'Włącz dźwięk karty' : 'Wycisz kartę'), onclick: () => app.call('mute', t.id) }, svg(t.muted ? 'mute' : 'sound')), el('button', { class: 'x', title: T('Zamknij kartę') + ' (Ctrl+W)', 'aria-label': T('Zamknij kartę'), onclick: () => app.call('close', t.id) }, svg('x'))]);
     return e;
   });
+  const left = box.scrollLeft; if (window.ANDROID) setTimeout(() => { box.scrollLeft = left; const on = box.querySelector('.on'); if (on && lastTab !== S.active) { lastTab = S.active; on.scrollIntoView({ inline: 'center', block: 'nearest' }); } }, 0);
   box.replaceChildren(...kids, el('button', { id: 'add', title: T('Nowa karta') + ' (Ctrl+T)', 'aria-label': T('Nowa karta'), onclick: () => app.call('new') }, svg('plus')));
 }
 const mi = (icon, text, f, key, off) => el('button', { type: 'button', class: 'mi', disabled: !!off, onclick: () => { closePop(); f(); } }, [svg(icon), el('span', {}, text), key && el('kbd', {}, key)]);

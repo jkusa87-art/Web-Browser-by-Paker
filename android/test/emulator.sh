@@ -9,8 +9,8 @@ go() { adb shell am start -a android.intent.action.VIEW -d "'$1'" -n $pkg/.MainA
 command -v convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null
 adb install -r -g /tmp/test.apk >/dev/null; adb logcat -c; adb shell am start -W -n $pkg/.MainActivity | grep TotalTime
 want 'uBlock Origin działa' 'uBlock [0-9]'; want 'strażnik działa' 'type":"ready' ; sleep 3; shot start
-want 'listy ostrzeżeń pobrane' 'type":"lists","cert":[1-9][0-9]{4}' 40; log | grep -o '"type":"lists[^}]*' | head -1
-go https://www.onet.pl/; want 'Onet wczytany' 'gotowa: true https://www.onet' 40; sleep 12; shot onet
+want 'listy ostrzeżeń pobrane' 'pelne' 40; log | grep 'pelne' | head -1
+go https://www.onet.pl/; want 'Onet wczytany' 'gotowa: true https://www.onet' 40; sleep 12; shot onet; adb shell input tap 876 318; sleep 5; shot tarcza; adb shell input keyevent BACK; sleep 1; adb shell input tap 1010 318; sleep 2; shot menu; adb shell input keyevent BACK; sleep 1
 go https://olx.pl-dostawa.example.com/; want 'podrobiona strona zatrzymana' 'gotowa: true moz-extension.*stop.html' 20; sleep 2; shot oszustwo
 go https://www.facebook.com/; want 'Facebook wczytany' 'gotowa: true https://(www|m).facebook' 40; sleep 6; shot facebook
 go "https://www.google.com/search?q=psy"; want 'Google wczytany' 'gotowa: true https://www.google' 30; sleep 3; shot google

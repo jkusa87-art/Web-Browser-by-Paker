@@ -6,9 +6,11 @@
 
 **Fewer ads, fewer scams.** A Chromium-based browser with a built-in ad blocker. No account.
 
-Download: [Windows 10 / 11](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Windows.exe) · [Linux](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Linux.AppImage)
+Download: [Windows 10 / 11](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Windows.exe) · [Linux](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Linux.AppImage) · [Android 8+](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Android.apk)
 
 **Has:** ad and tracker blocking (the open-source adblock-rust engine, also used by Brave, with uBlock Origin, EasyList, Brave, AdGuard and Polish lists) with a counter and a per-site switch, scam protection (CERT Polska and HaGeZi lists, look-alike sites, fake investments, fake CAPTCHA and tech support), a password-encrypted sign-in vault, a password manager (encrypted, only on your computer, with import and leak check), separate session for Facebook, Instagram and Messenger, third-party cookie blocking, encrypted DNS, WebRTC local address protection, family mode with a parent password, automatic rejection of non-essential cookies, tabs, bookmarks, history, downloads, private mode, find in page, print and PDF, 14 languages, light and dark mode.
+
+**Android:** Firefox engine (GeckoView) with uBlock Origin built in, the same scam warnings, separate Facebook, encrypted DNS and family mode; passwords are filled by your phone’s password manager.
 
 **Not yet:** sync, bookmark import, extensions, DRM video (Netflix etc.), Google Safe Browsing. No protection is complete: new scams can slip through, and malware running on your computer can read a live session from memory. Not every ad is removed. This is a test version: keep using your current browser for banking.
 

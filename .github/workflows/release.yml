@@ -110,19 +110,25 @@ jobs:
           if (Test-Path $dir) { Get-ChildItem $dir -Recurse | Select-Object -First 20; throw "zostały pliki" }; Write-Host "Odinstalowanie: OK"
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: Web-Browser-Windows.exe, if-no-files-found: error }
+  android:
+    needs: version
+    permissions: { contents: read }
+    uses: ./.github/workflows/android.yml
+    with: { release: "${{ needs.version.outputs.release }}" }
+    secrets: inherit
   publish:
-    needs: [version, linux, windows]
+    needs: [version, linux, windows, android]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: dist, merge-multiple: true, pattern: '{linux,windows}' }
+        with: { path: dist, merge-multiple: true, pattern: '{linux,windows,android}' }
       - env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.version.outputs.version }}" }
         run: |
           set -euo pipefail
           tag="v$VERSION"; if gh release view "$tag" >/dev/null 2>&1; then echo 'Wydanie już istnieje'; exit 1; fi
-          (cd dist && ls -la && sha256sum Web-Browser-Windows.exe Web-Browser-Linux.AppImage > SHA256SUMS.txt)
+          (cd dist && ls -la && sha256sum Web-Browser-Windows.exe Web-Browser-Linux.AppImage Web-Browser-Android.apk > SHA256SUMS.txt)
           gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Bezpieczna Przeglądarka by Paker $tag (wersja testowa)" --notes-file RELEASE.md dist/*
           gh release edit "$tag" --draft=false --latest

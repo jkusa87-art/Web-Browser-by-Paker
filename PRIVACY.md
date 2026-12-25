@@ -12,6 +12,8 @@ Szyfrowany DNS jest domyślnie włączony: nazwy otwieranych stron (np. `onet.pl
 
 Zapisane hasła są w jednym pliku na Twoim komputerze, zaszyfrowanym hasłem głównym. Przycisk „Sprawdź hasła” pyta serwis Have I Been Pwned o wycieki: wysyła tylko 5 pierwszych znaków skrótu SHA-1 każdego hasła, z których nie da się go odtworzyć. Bez kliknięcia nic nie jest wysyłane.
 
+Na Androidzie działa to samo: ocena stron odbywa się w telefonie, a uBlock Origin sam odświeża listy filtrów. Aparat, mikrofon i lokalizację dostaje tylko strona, której na to pozwolisz.
+
 Tryb prywatny nie zapisuje historii, a pliki cookie i dane stron znikają po zamknięciu okna. Pobrane pliki i dodane zakładki zostają.
 
 ---

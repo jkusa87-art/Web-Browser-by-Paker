@@ -10,6 +10,7 @@
 |---|---|
 | **Windows 10 i 11** | [`Web-Browser-Windows.exe`](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Windows.exe) |
 | **Linux** | [`Web-Browser-Linux.AppImage`](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Linux.AppImage) |
+| **Android 8 i nowszy** | [`Web-Browser-Android.apk`](https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest/download/Web-Browser-Android.apk) |
 
 Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego podpisu cyfrowego. Sumy kontrolne: `SHA256SUMS.txt` przy wydaniu.
 
@@ -25,6 +26,9 @@ Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego po
 - sama odrzuca zbędne pliki cookie w okienkach zgody (można to zmienić),
 - karty, zakładki, historia, pobieranie, tryb prywatny, szukanie na stronie, drukowanie i zapis do PDF,
 - 14 języków, tryb jasny, ciemny i jak w systemie.
+
+## Wersja na Androida
+Ma silnik Firefoksa (GeckoView) i wbudowany uBlock Origin, a do tego te same ostrzeżenia przed oszustwami, osobny Facebook, szyfrowany DNS, tryb rodzinny, zakładki, historię, karty prywatne i pobieranie. Hasła wpisuje menedżer haseł z telefonu (np. Google albo Bitwarden); własnego sejfu haseł na telefonie jeszcze nie ma.
 
 ## Czego jeszcze nie ma
 - synchronizacji między urządzeniami i importu zakładek,

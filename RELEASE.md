@@ -1,12 +1,11 @@
-Wersja testowa: menedżer haseł.
+Wersja testowa: Bezpieczna Przeglądarka na Androida.
 
-- zapisuje hasła w pliku zaszyfrowanym hasłem głównym, tylko na Twoim komputerze
-- ikona klucza w pasku adresu wypełnia hasło po kliknięciu i tylko na stronie, dla której je zapisano, więc podrobiona strona go nie dostanie
-- wymyśla silne hasła i od razu je zapisuje
-- importuje hasła z Chrome, Edge, Brave, Firefoksa, Bitwarden i KeePassXC (plik CSV)
-- sprawdza hasła słabe, powtórzone i wykradzione, bez wysyłania samych haseł
-- zamyka się po 15 minutach bez użycia i po zablokowaniu komputera
+- telefon i tablet z Androidem 8 lub nowszym
+- silnik Firefoksa z wbudowanym uBlock Origin; numer przy tarczy pokazuje, ile zablokował, a dotknięcie tarczy wyłącza blokadę na jednej stronie
+- ostrzeżenia przed fałszywymi stronami, bankami i inwestycjami, strażnik Facebooka, osobny Facebook
+- szyfrowany DNS, tryb rodzinny z hasłem rodzica, karty prywatne, zakładki, historia, pobieranie, PDF
+- hasła wpisuje menedżer haseł z telefonu; własny sejf haseł jest na razie tylko na komputerze
 
-Zapomnianego hasła głównego nie da się odzyskać.
+Wersje na Windows i Linuksa działają jak 0.13.0.
 
 Uwagi: pakersoft@gmail.com
