@@ -6,7 +6,7 @@ Program sam łączy się z:
 - GitHub, EasyList (easylist-downloads.adblockplus.org) i CERT Polska (hole.cert.pl): listy filtrów i ostrzeżeń oraz sprawdzenie, czy jest nowa wersja,
 - pakersoft.com: treść paska na dole okna.
 
-Te serwery widzą Twój adres IP, ale nie adresy stron, które otwierasz. Sprawdzanie adresów i ocena treści stron pod kątem oszustw odbywają się tylko na komputerze. Gdy okno przeglądarki traci fokus, program sprawdza schowek pod kątem niebezpiecznych poleceń; treść schowka nie jest zapisywana ani wysyłana. Tę ochronę można wyłączyć w ustawieniach. To, co wpiszesz w pasku adresu jako hasło, trafia do wybranej wyszukiwarki po naciśnięciu Enter. Odwiedzane strony mają własne zasady prywatności.
+Te serwery widzą Twój adres IP, ale nie adresy stron, które otwierasz. Sprawdzanie adresów i ocena treści stron pod kątem oszustw odbywają się tylko na komputerze. Gdy okno przeglądarki traci fokus, program sprawdza schowek pod kątem niebezpiecznych poleceń; treść schowka nie jest zapisywana ani wysyłana. Strażnik Facebooka i komunikatorów czyta wpisy i wiadomości widoczne na ekranie, żeby rozpoznać oszustwo; ich treść nie jest zapisywana ani wysyłana. Te ochrony można wyłączyć w ustawieniach. To, co wpiszesz w pasku adresu jako hasło, trafia do wybranej wyszukiwarki po naciśnięciu Enter. Odwiedzane strony mają własne zasady prywatności.
 
 Tryb prywatny nie zapisuje historii, a pliki cookie i dane stron znikają po zamknięciu okna. Pobrane pliki i dodane zakładki zostają.
 

@@ -1,10 +1,8 @@
-Wersja testowa z ochroną przed oszustwami.
+Wersja testowa: Strażnik Facebooka i komunikatorów.
 
-- zatrzymuje strony oszustów (listy CERT Polska i HaGeZi) i rozpoznaje podrobione OLX, Allegro, InPost, banki i urzędy
-- rozpoznaje fałszywe inwestycje, także we wpisach na Facebooku, fałszywą pomoc techniczną i „fałszywą CAPTCHĘ”
-- usuwa ze schowka polecenia, które przejmują komputer
-- przed otwarciem pobranego programu pokazuje wydawcę i ostrzega przed nieznanym
-- sejf logowania: zalogowane konta zaszyfrowane Twoim hasłem (Ustawienia programu)
-- tryb rodzinny z hasłem rodzica (Ustawienia programu)
+- ukrywa reklamy na Facebooku i Instagramie, a wpisy wyglądające na fałszywe inwestycje zakrywa z ostrzeżeniem
+- ostrzega przy wiadomościach z prośbą o BLIK, przelew lub kod (Messenger, WhatsApp, Telegram, Discord, OLX, Vinted) i podświetla takie słowa
+- gdy w rozmowie pada słowo BLIK, zatrzymuje wysłanie sześciocyfrowego kodu i pyta, czy na pewno
+- treść rozmów nie jest nigdzie zapisywana ani wysyłana; strażnika można wyłączyć w ustawieniach programu
 
-Żadna ochrona nie jest pełna. Uwagi: pakersoft@gmail.com
+Uwagi: pakersoft@gmail.com

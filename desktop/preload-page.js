@@ -9,11 +9,7 @@ if (/^https?:$/.test(location.protocol)) {
     const look = () => { if (!document.body) return; const s = { password: has('input[type=password]'), card: near(/card.?num|numer.{0,3}karty|cc-number|cvv|cvc/i), blik: near(/blik/i), pesel: near(/pesel/i), phone: has('input[type=tel]') || near(/phone|telefon/i), email: has('input[type=email]') || near(/e-?mail/i) }; if (window === window.top) { s.title = document.title; s.text = (document.body.innerText || '').slice(0, 8000); } else if (!Object.values(s).some(Boolean)) return; const k = JSON.stringify(s); if (k !== last) { last = k; ipcRenderer.send('page-signals', s); } };
     window.addEventListener('DOMContentLoaded', () => { setTimeout(look, 300); setTimeout(look, 2000); setTimeout(look, 6000); }, { once: true }); window.addEventListener('focusin', (e) => { if (e.target && e.target.tagName === 'INPUT') setTimeout(look, 50); }, true);
   }
-  if (r && r.social) { // Facebook, Instagram, X: dopisek nad wpisem, który wygląda na reklamę fałszywej inwestycji
-    const inv = new RegExp(r.social.invest, 'i'), firm = new RegExp(r.social.firm, 'i'), pro = r.social.promise.map((x) => new RegExp(x, 'i')), done = new WeakMap(); let t = 0;
-    const scan = () => { t = 0; for (const a of document.querySelectorAll('[role=article],article,div[aria-posinset],[data-pagelet^="FeedUnit"]')) { const x = (a.textContent || '').slice(0, 6000); if (x.length < 60 || done.get(a) === x.length) continue; done.set(a, x.length); if (a.querySelector('[data-paker-scam]') || !inv.test(x)) continue; const n = pro.filter((q) => q.test(x)).length; if (n >= 2 || (n && firm.test(x))) { const b = document.createElement('div'); b.setAttribute('data-paker-scam', ''); b.textContent = '⚠ ' + r.social.label; b.style.cssText = 'margin:6px;padding:10px 14px;border-radius:10px;background:#c62828;color:#fff;font:700 15px/1.35 system-ui,sans-serif;position:relative;z-index:5'; a.prepend(b); } } };
-    window.addEventListener('DOMContentLoaded', () => { scan(); new MutationObserver(() => { if (!t) t = setTimeout(scan, 600); }).observe(document.documentElement, { childList: true, subtree: true }); }, { once: true });
-  }
+  if (r && r.social) webFrame.executeJavaScriptInIsolatedWorld(1207, [{ code: r.social }]).catch(() => {}); // strażnik Facebooka i komunikatorów (lib/social.js)
   if (r) {
     const style = (s) => { if (s) try { webFrame.insertCSS(s, { cssOrigin: 'user' }); } catch { /* zła reguła */ } };
     if (r.script) webFrame.executeJavaScript(r.script).catch(() => {});
