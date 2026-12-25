@@ -1,7 +1,7 @@
 'use strict';
 /* Strażnik: zatrzymuje strony oszustów i (w trybie rodzinnym) strony dla dorosłych. Ocena odbywa się w telefonie, adresy nigdzie nie są wysyłane. */
 const G = Paker('./guard'), S = Paker('./oszustwa'), GOOD = G.BRANDS.flatMap((b) => b.ok).filter((d) => d.includes('.')).concat('gov.pl', 'google.com', 'youtube.com', 'youtu.be', 'pakersoft.com'), F = Paker('./family'), T = (k, v) => PakerI18n.t(lang, k, v); let lang = 'en';
-const cfg = { guard: true, social: true, socialAds: true, adblock: true, family: false, familyAllow: [] }, passed = new Set(), sig = new Map(), family = F.create({ config: () => cfg });
+const cfg = { guard: true, social: true, socialAds: true, adblock: true, family: false, familyAllow: [], tv: false }, passed = new Set(), sig = new Map(), family = F.create({ config: () => cfg });
 const H = 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/', LISTS = [['cert', 'https://hole.cert.pl/domains/v2/domains.txt', 1, 100], ['t0', H + 'tif.mini-onlydomains.txt', 12, 1000], ['t1', H + 'fake-onlydomains.txt', 12, 1000]]; let cert = new Set(), threats = new Set();
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } }, STOP = browser.runtime.getURL('stop.html');
 function danger(url) { if (!/^https?:/i.test(url || '')) return null; if (family.blocked(url)) return { why: 'family' }; const h = host(url); if (!cfg.guard || passed.has(h)) return null; if (F.has(cert, h)) return { why: 'cert' }; const a = G.address(url); if (a && a.official) return null; if (F.has(threats, h)) return { why: 'list' }; return a && a.kind === 'fake' ? { why: 'fake', name: a.name } : null; }
@@ -34,7 +34,8 @@ function connect() {
 browser.runtime.onMessage.addListener((m, s) => {
   if (s.id !== browser.runtime.id) return; const own = (s.url || '').startsWith(STOP), tab = s.tab ? s.tab.id : -1;
   if (own && m.proceed) return (async () => { const h = host(m.proceed); if (m.why === 'family' || cfg.family) { const id = ++seq, ok = await new Promise((done) => { waits.set(id, done); tell({ type: 'parent', id, host: h, save: m.why === 'family' }); }); if (!ok) return false; } if (m.why === 'family') cfg.familyAllow = [...new Set([...cfg.familyAllow, h])]; else passed.add(h); return true; })();
-  if (m.start) return Promise.resolve({ guard: cfg.guard, social: s.frameId === 0 ? social(s.url) : null });
+  if (m.pilotUp) { tell({ type: 'edge' }); return; } if (m.pilotOut) { browser.tabs.sendMessage(tab, { pilot: m.pilotOut }, { frameId: 0 }).catch(() => {}); return; }
+  if (m.start) return Promise.resolve({ tv: cfg.tv, guard: cfg.guard, social: s.frameId === 0 ? social(s.url) : null });
   if (m.sig && cfg.guard) { const g = sig.get(tab) || {}; sig.set(tab, g); for (const k of ['password', 'card', 'blik', 'pesel', 'phone', 'email']) if (m.sig[k]) g[k] = true; if (s.frameId === 0) { g.text = String(m.sig.text || ''); g.title = String(m.sig.title || ''); g.url = s.url; } if (g.text === undefined || passed.has(host(g.url))) return; const x = G.page(g.url, g); if (x) browser.tabs.sendMessage(tab, { stop: stop(g.url, x) }, { frameId: 0 }).catch(() => {}); }
 });
 load().catch(() => {}).then(() => { connect(); refresh(); setInterval(refresh, 1800e3); });
