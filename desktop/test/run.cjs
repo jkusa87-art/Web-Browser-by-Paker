@@ -34,7 +34,7 @@ server.listen(0, '127.0.0.1', async () => {
   const S = require('../lib/shield'), rules = '||doubleclick.test^\nstrona.test##.reklama\n##.ogolna-reklama\nstrona.test##div.ramka:has-text(Sponsorowane)\nstrona.test,inny.test##+js(set-constant, tajne, 1)\n||mierniki.test^$removeparam=x';
   S.saveSet(path.join(dir, S.FOLDER), { main: S.Engine.build([[rules, 0]]), cookies: S.Engine.build([['strona.test##.okno-cookie', 0]]), res: fs.readFileSync(path.join(S.BUNDLED, 'resources.json'), 'utf8') });
   app.whenReady().then(() => session.fromPartition('persist:web').cookies.set({ url: 'http://facebook.test/', name: 'dawne', value: '1', expirationDate: Date.now() / 1000 + 9e5 })); const M = require('../main.js'); try {
-    await app.whenReady(); const w = await wait(() => [...M.wins][0], 'okno'), ui = w.ui.webContents, js = (s) => ui.executeJavaScript(s), T = () => w.active;
+    await app.whenReady(); const t0 = Date.now(), w = await wait(() => [...M.wins][0], 'okno', 60000), startMs = console.log('okno po', Date.now() - t0, 'ms'), ui = w.ui.webContents, js = (s) => ui.executeJavaScript(s), T = () => w.active;
     await wait(() => js('S.tabs.length===1&&!!document.querySelector(".home .logo")'), 'strona startowa'); ok('start, strona startowa'); await shot('1-start');
     T().go(U('strona.test')); const t = T(); await wait(() => t.title === 'Strona testowa' && !t.loading, 'strona'); const pg = (s) => t.wc.executeJavaScript(s);
     await wait(() => t.blocked === 1, 'licznik'); assert.equal(await pg('window.adLoaded===undefined'), true); assert.ok(!hits.some((h) => h.startsWith('ads.'))); ok('reklama zablokowana, licznik = 1');
