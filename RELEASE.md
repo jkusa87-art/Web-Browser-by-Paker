@@ -1,9 +1,5 @@
-Poprawka na Androida: strony znowu reagują na dotyk.
+Nowe „Jak to działa” w menu i na stronie startowej: krótkie instrukcje do obejrzenia lub przeczytania, na prawdziwych ekranach przeglądarki, w 14 językach. Pokazują pierwsze ustawienia, blokadę reklam, ostrzeżenia o podejrzanych stronach, hasła, okno prywatne i tryb rodzinny.
 
-- naprawiony błąd, przez który po otwarciu strony nie dało się na niej nic kliknąć ani jej przewinąć
-
-Wersje na Windows i Linuksa działają tak samo jak 0.15.0.
-
-Android fix: pages respond to touch again.
+New “How it works” in the menu and on the start page: short guides to watch or read, made with the browser’s real screens, in 14 languages.
 
 Uwagi / feedback: pakersoft@gmail.com
