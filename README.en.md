@@ -10,6 +10,8 @@ Download: [Windows 10 / 11](https://github.com/jkusa87-art/Web-Browser-by-Paker/
 
 **Has:** ad and tracker blocking (the open-source adblock-rust engine, also used by Brave, with uBlock Origin, EasyList, Brave, AdGuard and Polish lists) with a counter and a per-site switch, scam protection (CERT Polska and HaGeZi lists, look-alike sites, fake investments, fake CAPTCHA and tech support), a password-encrypted sign-in vault, a password manager (encrypted, only on your computer, with import and leak check), separate session for Facebook, Instagram and Messenger, third-party cookie blocking, encrypted DNS, WebRTC local address protection, family mode with a parent password, automatic rejection of non-essential cookies, tabs, bookmarks, history, downloads, private mode, find in page, print and PDF, 14 languages, light and dark mode.
 
+**Sleeping tabs:** a tab unused for 30 minutes (10 on weaker hardware) frees its memory and wakes up where you left it. Tabs with sound, calls, downloads or unsent text stay awake.
+
 **Portable and older Windows:** `Web-Browser-Portable.zip` keeps all data in its own folder. `Web-Browser-Old-Windows.exe` (also portable) is a 32-bit build for Windows 7, 8 and 8.1, experimental on XP SP3 and Vista, based on the unofficial [electron-legacy](https://github.com/Alex313031/electron-legacy) engine. Old Windows gets no security fixes, so do your banking on a newer device.
 
 **Android:** Firefox engine (GeckoView) with uBlock Origin built in, the same scam warnings, separate Facebook, encrypted DNS, family mode and the same password manager with fingerprint unlock. Passwords do not sync between computer and phone; move them with a CSV file.

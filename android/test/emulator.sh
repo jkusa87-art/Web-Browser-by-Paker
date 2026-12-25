@@ -33,6 +33,11 @@ go http://localhost:8099/login.html; want 'formularz logowania rozpoznany' 'form
 adb shell input text glowne-haslo-1; adb shell input keyevent 61; adb shell input text glowne-haslo-1; adb shell input keyevent 66; sleep 5; shot haslo-zapisane; want 'hasło zaszyfrowane w pliku' 'sejf: zapisany' 10
 adb shell input keyevent 26; sleep 2; adb shell input keyevent 224; adb shell wm dismiss-keyguard; adb shell input keyevent 82; sleep 2; want 'blokada po zgaszeniu ekranu' 'sejf: zablokowany' 5
 go 'http://localhost:8099/login.html#2'; sleep 6; tapt Hasła; sleep 1; shot haslo-odblokuj; adb shell input text glowne-haslo-1; adb shell input keyevent 66; sleep 4; shot haslo-wybor; tapt ola; want 'hasło wypełnione po wybraniu' 'gotowa: true http://localhost:8099/wypelnione' 15; sleep 1; shot haslo-wypelnione
+# usypianie: przesuwamy zegar o 40 minut, karta w tle oddaje pamięć i wraca po dotknięciu
+echo '<!doctype html><meta name=viewport content="width=device-width"><title>Dluga</title><body style="height:9000px;background:linear-gradient(#fff,#06c)"><h1>poczatek</h1><h1 style="position:absolute;top:2500px">srodek</h1>' > /tmp/www/dluga.html
+adb root >/dev/null 2>&1; adb wait-for-device; sleep 3; adb reverse tcp:8099 tcp:8099 >/dev/null
+go http://localhost:8099/dluga.html; want 'długa strona wczytana' 'gotowa: true http://localhost:8099/dluga' 20; adb shell input swipe 540 1800 540 600 300; adb shell input swipe 540 1800 540 600 300; sleep 4; shot przed-snem; go http://localhost:8099/dotkniete.html; sleep 3
+t=$(adb shell date +%s); adb shell settings put global auto_time 0; adb shell date "@$((t + 2400))" >/dev/null; want 'karta w tle uśpiona' 'karta uśpiona: http://localhost:8099/dluga' 100; sleep 2; shot uspiona; tapt Dluga; want 'karta obudzona' 'karta obudzona' 10; sleep 4; shot obudzona
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 4; shot poziomo; adb shell settings put system user_rotation 0
 adb shell input keyevent BACK; sleep 2; adb shell am force-stop $pkg; adb logcat -c; adb shell am start -W -n $pkg/.MainActivity >/dev/null; want 'karty przywrócone' 'gotowa: (true|false) https?://' 40; sleep 3; shot powrot
 log | grep -E "okno:|polecenie|Exception" | head -20; adb logcat -d -b crash | grep -A25 "Process: $pkg" | head -60 && { echo '✗ awaria programu'; fail=1; }

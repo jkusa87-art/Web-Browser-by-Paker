@@ -27,6 +27,9 @@ Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego po
 - karty, zakładki, historia, pobieranie, tryb prywatny, szukanie na stronie, drukowanie i zapis do PDF,
 - 14 języków, tryb jasny, ciemny i jak w systemie.
 
+## Usypianie kart
+Karta nieużywana przez 30 minut (na słabszym sprzęcie przez 10) oddaje pamięć i budzi się po kliknięciu w tym samym miejscu. Nie zasypia karta z muzyką, rozmową, pobieraniem ani niewysłanym tekstem. Czas ustawia się w Ustawieniach.
+
 ## Wersja przenośna i starsze systemy
 - **Przenośna** (`Web-Browser-Portable.zip`): bez instalacji, zakładki, hasła, ustawienia i pobrane pliki zostają w folderze programu.
 - **Starsze systemy** (`Web-Browser-Old-Windows.exe` i wersja przenośna): Windows 7, 8 i 8.1, także 32-bit; Windows XP SP3 i Vista na próbę. Działa na nieoficjalnym silniku [electron-legacy](https://github.com/Alex313031/electron-legacy). Stary Windows nie dostaje już poprawek bezpieczeństwa, więc do banku loguj się na nowszym urządzeniu.
