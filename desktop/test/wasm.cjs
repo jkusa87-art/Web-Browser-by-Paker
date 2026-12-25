@@ -9,7 +9,7 @@ const same = (a, b, n, bare) => { let k = 0; for (const u of urls) for (const s 
 const speed = (b) => { const t = Date.now(); for (let i = 0; i < 2000; i++) B.check(b, urls[i % 11] + i, 'https://www.onet.pl/', 'script', 'get'); console.log('2000 sprawdzeń w', Date.now() - t, 'ms'); };
 (async () => {
   const a = A.build(lists, [0, 1]), b = B.build(lists, [0, 1]); let n = same(a, b, 'reguły'); n += same(a, B.load(B.save(b)), 'zapis'); assert.throws(() => B.load(Buffer.from('śmieci')));
-  const got = new Map(), get = async (u) => { if (!got.has(u)) { const r = await fetch(u, { signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error('HTTP ' + r.status); got.set(u, await r.text()); } return got.get(u); }, file = require.resolve('../lib/shield');
+  const got = new Map(), get = async (u) => { for (let n = 1; !got.has(u); n++) { const r = await fetch(u, { signal: AbortSignal.timeout(60000) }).catch(() => ({ status: 0 })); if (!r.ok) { if (n > 7) throw new Error('HTTP ' + r.status); await new Promise((x) => setTimeout(x, 20000)); continue; } got.set(u, await r.text()); } return got.get(u); }, file = require.resolve('../lib/shield');
   const make = async (old) => { delete require.cache[file]; if (old) process.env.PAKER_OLD = '1'; else delete process.env.PAKER_OLD; const s = await require(file).build(get, false); return s; };
   const x = await make(false), y = await make(true); for (const k of ['main', 'cookies']) { n += same(x[k].h, y[k].h, 'pełne listy ' + k); n += same(x[k].h, B.load(B.save(y[k].h)), 'pełne listy po zapisie ' + k, true); } speed(y.main.h);
   console.log('WebAssembly: OK,', n, 'porównań');
