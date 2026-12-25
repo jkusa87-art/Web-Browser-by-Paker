@@ -130,6 +130,14 @@ class MainActivity : Activity() {
         engine(); link(intent); web.loadUrl("file:///android_asset/ui/index.html")
     }
 
+    /** Telewizor albo przystawka: bez ekranu dotykowego, sterowanie pilotem. */
+    private val tv by lazy { val c = resources.configuration; (c.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION || c.touchscreen == android.content.res.Configuration.TOUCHSCREEN_NOTOUCH || !packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) || intent.getBooleanExtra("tv", false) }
+    /** Przycisk Menu na pilocie przenosi ze strony na pasek programu. */
+    override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
+        if (tv && e.keyCode == android.view.KeyEvent.KEYCODE_MENU && fullTab == 0) { if (e.action == android.view.KeyEvent.ACTION_DOWN) event("bar"); return true }
+        return super.dispatchKeyEvent(e)
+    }
+
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); link(i) }
     private fun link(i: Intent?) {
         val u = when (i?.action) { Intent.ACTION_VIEW -> i.dataString; Intent.ACTION_WEB_SEARCH -> i.getStringExtra("query"); Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)?.let { t -> Regex("https?://\\S+").find(t)?.value ?: t }; else -> null } ?: return
@@ -309,7 +317,9 @@ class MainActivity : Activity() {
         private fun file(n: String) = File(filesDir, n.replace(Regex("[^a-z]"), "") + ".json")
         @JavascriptInterface fun load(n: String): String = try { file(n).readText() } catch (e: Exception) { "" }
         @JavascriptInterface fun save(n: String, s: String) { try { val t = File(filesDir, "$n.tmp"); t.writeText(s); t.renameTo(file(n)) } catch (e: Exception) { Log.w(TAG, "zapis $n") } }
-        @JavascriptInterface fun info(): String = json("version" to packageManager.getPackageInfo(packageName, 0).versionName).toString()
+        @JavascriptInterface fun info(): String = json("version" to packageManager.getPackageInfo(packageName, 0).versionName, "tv" to tv).toString()
+        @JavascriptInterface fun focusPage() { ui { if (gecko.visibility == View.VISIBLE && popup == null) gecko.requestFocus() } }
+        @JavascriptInterface fun focusUi() { ui { web.requestFocus() } }
         @JavascriptInterface fun started() { ui { started = true; tellLoads(); pending?.let { event("intent", json("url" to it)) }; pending = null } }
         @JavascriptInterface fun create(priv: Boolean, ctx: String): Int { val n = ids.getAndIncrement(); ui { val s = GeckoSession(settingsFor(priv, ctx)); attach(n, s, ctx, priv); s.open(runtime!!) }; return n }
         @JavascriptInterface fun kill(n: Int) { ui { val t = tabs.remove(n) ?: return@ui; if (fullTab == n) fullScreen(n, false); if (gecko.session === t.session) { gecko.releaseSession(); gecko.visibility = View.GONE }; t.session.close() } }
