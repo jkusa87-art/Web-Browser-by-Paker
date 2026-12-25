@@ -9,6 +9,21 @@ if (/^https?:$/.test(location.protocol)) {
     const look = () => { if (!document.body) return; const s = { password: has('input[type=password]'), card: near(/card.?num|numer.{0,3}karty|cc-number|cvv|cvc/i), blik: near(/blik/i), pesel: near(/pesel/i), phone: has('input[type=tel]') || near(/phone|telefon/i), email: has('input[type=email]') || near(/e-?mail/i) }; if (window === window.top) { s.title = document.title; s.text = (document.body.innerText || '').slice(0, 8000); } else if (!Object.values(s).some(Boolean)) return; const k = JSON.stringify(s); if (k !== last) { last = k; ipcRenderer.send('page-signals', s); } };
     window.addEventListener('DOMContentLoaded', () => { setTimeout(look, 300); setTimeout(look, 2000); setTimeout(look, 6000); }, { once: true }); window.addEventListener('focusin', (e) => { if (e.target && e.target.tagName === 'INPUT') setTimeout(look, 50); }, true);
   }
+  /* Hasła: strona dostaje hasło dopiero po kliknięciu użytkownika w menu klucza; tu tylko rozpoznajemy formularz. */
+  if (r) {
+    const known = new WeakSet(), all = (q, e) => [...(e || document).querySelectorAll(q)], vis = (e) => !e.disabled && !e.readOnly && e.getClientRects().length > 0;
+    const passes = () => { for (const e of all('input[type=password]')) known.add(e); return all('input').filter((e) => known.has(e) && vis(e)); };
+    const TEXT = 'input:not([type]),input[type=text],input[type=email],input[type=tel]', names = () => all('input[autocomplete~=username]').filter((e) => vis(e) && e.type !== 'password');
+    const userOf = (p) => { const c = all(TEXT, (p && p.form) || document).filter((e) => !known.has(e) && vis(e) && (!p || p.compareDocumentPosition(e) & 2)); return c.find((e) => /username/.test(e.autocomplete)) || c.filter((e) => /email|user|login/i.test(e.autocomplete + e.type + e.name + e.id)).pop() || c.pop() || null; };
+    const kindOf = (ps) => (ps.length ? (ps.length > 1 || ps.some((e) => e.autocomplete === 'new-password') ? 'new' : 'login') : names().length ? 'user' : '');
+    let last = null, wait = 0, sent = ''; const scan = () => { wait = 0; const k = kindOf(passes()); if (k !== last) { last = k; ipcRenderer.send('pw-form', k); } }, soon = () => { if (!wait) wait = setTimeout(scan, 250); };
+    const grab = () => { const ps = passes().filter((e) => e.value), v = ps.map((e) => e.value), u = ps.length ? userOf(ps[0]) : names()[0], user = u ? u.value.trim() : ''; if (!v.length && !user) return; const pass = v.length < 2 ? v[0] || '' : v.find((x, i) => v.indexOf(x) !== i) || v[1], d = { user: user.slice(0, 500), pass: pass.slice(0, 2000), kind: kindOf(ps) }, k = JSON.stringify(d); if (k === sent) return; sent = k; setTimeout(() => { sent = ''; }, 3000); ipcRenderer.send('pw-save', d); };
+    window.addEventListener('submit', grab, true); window.addEventListener('keydown', (e) => { if (e.isTrusted && e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') grab(); }, true);
+    window.addEventListener('click', (e) => { if (e.isTrusted && e.target && e.target.closest && e.target.closest('button,input[type=submit],input[type=button],[role=button],a')) grab(); }, true);
+    window.addEventListener('DOMContentLoaded', () => { scan(); new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'style', 'class', 'hidden', 'disabled'] }); }, { once: true });
+    const type = (e, v) => { if (!e || e.value === v) return; e.focus(); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+    ipcRenderer.on('pw-fill', (e, d) => { const ps = passes(); if (d.user) type(ps.length ? userOf(ps[0]) : names()[0], d.user); if (!d.pass || !ps.length) return; let to = [ps.find((x) => x.autocomplete === 'current-password') || ps[0]]; if (d.fresh) { to = ps.filter((x) => x.autocomplete === 'new-password'); if (!to.length) to = ps.length > 2 ? ps.slice(1) : ps; } for (const x of to) type(x, d.pass); });
+  }
   if (r && r.social) webFrame.executeJavaScriptInIsolatedWorld(1207, [{ code: r.social }]).catch(() => {}); // strażnik Facebooka i komunikatorów (lib/social.js)
   if (r) {
     const style = (s) => { if (s) try { webFrame.insertCSS(s, { cssOrigin: 'user' }); } catch { /* zła reguła */ } };

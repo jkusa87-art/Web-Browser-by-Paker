@@ -1,7 +1,7 @@
 'use strict';
 // Bezpieczna Przeglądarka by Paker – program na Windows i Linuksa (Electron, silnik Chromium).
 // Każda karta to osobny widok bez dostępu do programu. Interfejs (ui/) to jedyna strona, która może wydawać polecenia.
-const { app, BaseWindow, WebContentsView, Menu, clipboard, dialog, ipcMain, session, shell, net } = require('electron');
+const { app, BaseWindow, WebContentsView, Menu, clipboard, dialog, ipcMain, session, shell, powerMonitor } = require('electron');
 const fs = require('fs'), path = require('path'), { execFile } = require('child_process');
 const { pathToFileURL } = require('url');
 const A = require('./lib/address'), I18N = require('./ui/i18n'), G = require('./lib/guard'), F = require('./lib/family'), L = require('./lib/lists');
@@ -15,11 +15,12 @@ const UI = pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href;
 const REPO = 'jkusa87-art/Web-Browser-by-Paker';
 const store = require('./lib/store')(app.getPath('userData'));
 const saveDir = require('./lib/paker-folder')('Przeglądarka Internetowa', 'Web Browser');
-const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', family: false, familyAllow: [], familyBlock: [] };
+const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', passwords: true, pwNever: [], family: false, familyAllow: [], familyBlock: [] };
 const cfg = store.get('settings', {}); for (const k in DEFAULTS) if (typeof cfg[k] !== typeof DEFAULTS[k]) cfg[k] = structuredClone(DEFAULTS[k]);
 if (cfg.cookies3) app.commandLine.appendSwitch('enable-features', 'ForceThirdPartyCookieBlockingEnabled'); // obce ciasteczka blokuje sam silnik; ciasteczka partycjonowane (osobne dla każdej strony) działają dalej
 const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {});
 const vaultFile = path.join(app.getPath('userData'), 'vault.json'), vault = require('./lib/vault')(vaultFile), VAULT = vault.exists(); // sejf włącza się przy starcie programu
+const P = require('./lib/passwords'), pw = P.create(path.join(app.getPath('userData'), 'passwords.json'));
 const family = F.create({ config: () => cfg });
 let lang = I18N.code(app.getLocale()), shield, updateTo = '', nextId = 1, quitting = false;
 const T = (k, v) => I18N.t(lang, k, v);
@@ -110,6 +111,19 @@ function prepare(ses, priv) {
   return ses;
 }
 
+/* ───── hasła ───── */
+let pwTimer = 0; const pwSkip = new Set();
+const pwLock = () => { clearTimeout(pwTimer); if (pw.locked()) return; pw.lock(); for (const w of wins) w.send('passwords'); };
+const pwTouch = () => { clearTimeout(pwTimer); pwTimer = setTimeout(pwLock, 15 * 60e3); }; // po 15 minutach bez użycia i po zablokowaniu komputera
+async function pwOpen(w) {
+  if (!pw.locked()) { pwTouch(); return true; }
+  if (!pw.exists()) { const r = await w.ask({ text: T('Ustal hasło główne. Zaszyfruje wszystkie zapisane hasła na tym komputerze. Zapomnianego hasła głównego nie da się odzyskać.'), secret: true, twice: true, min: 8, yes: T('OK'), no: T('Anuluj') }); if (!r || !r.pass || r.pass.length < 8) return false; if (!pw.exists()) await pw.create(r.pass); }
+  else for (let bad = false; pw.locked(); bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło główne'), secret: true, yes: T('Odblokuj'), no: T('Anuluj') }); if (!r || typeof r !== 'object') return false; await pw.open(r.pass); }
+  pwTouch(); for (const x of wins) x.send('passwords'); return true;
+}
+let clipPass = ''; const copySecret = async (s) => { clipPass = s; await clipboard.writeText(s); setTimeout(async () => { if (clipPass === s && (await clipboard.readText()) === s) await clipboard.clear(); }, 30000); };
+const pwName = (e) => (e.site || e.title) + (e.user ? ' (' + e.user + ')' : '');
+
 /* ───── pobieranie ───── */
 const RISKY = /\.(exe|msi|msix|appx|bat|cmd|com|scr|ps1|vbs|js|jse|wsf|hta|lnk|reg|jar|apk|deb|rpm|sh|run|appimage|desktop|iso|img|dll|cpl)$/i;
 function freeName(dir, name) {
@@ -146,7 +160,7 @@ const say = (text, w) => { for (const x of w ? [w] : wins) x.send('toast', text)
 
 /* ───── karta ───── */
 class Tab {
-  constructor(w, o = {}) { this.w = w; this.id = nextId++; this.url = ''; this.title = ''; this.icon = ''; this.page = o.page || 'home'; this.blocked = 0; this.zoom = 0; this.lazy = o.lazy || ''; if (this.lazy) { this.url = this.lazy; this.title = o.title || ''; this.page = ''; this.icon = icons[A.host(this.url)] || ''; } }
+  constructor(w, o = {}) { this.w = w; this.forms = new Map(); this.id = nextId++; this.url = ''; this.title = ''; this.icon = ''; this.page = o.page || 'home'; this.blocked = 0; this.zoom = 0; this.lazy = o.lazy || ''; if (this.lazy) { this.url = this.lazy; this.title = o.title || ''; this.page = ''; this.icon = icons[A.host(this.url)] || ''; } }
   get wc() { return this.view && !this.view.webContents.isDestroyed() ? this.view.webContents : null; }
   stray(u) { return !this.w.priv && !!this.wc && !this.wc.opener && this.ses !== sessionFor(this.w, u); } // okna logowania otwarte przez stronę zostają w jej sesji
   load(u) { if (this.wc && this.ses !== sessionFor(this.w, u)) this.move(u); else this.make(null, u).loadURL(u).catch(() => {}); }
@@ -168,9 +182,9 @@ class Tab {
     wc.on('page-favicon-updated', (e, list) => this.favicon(list));
     wc.on('did-start-loading', () => { this.loading = true; ch(); });
     wc.on('did-stop-loading', () => { this.loading = false; ch(); });
-    wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { this.going = d.url; this.blocked = 0; this.signals = null; ch(); } });
-    wc.on('did-navigate', (e, u) => { this.seen = true; this.url = u; this.page = ''; this.error = null; const at = wc.navigationHistory, en = at.getEntryAtIndex(at.getActiveIndex()); this.title = (en && en.title) || ''; this.icon = icons[A.host(u)] || ''; this.going = ''; this.w.place(); this.remember(); ch(); });
-    wc.on('did-navigate-in-page', (e, u, main) => { if (main) { this.url = u; this.remember(); ch(); } });
+    wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { this.going = d.url; this.blocked = 0; this.signals = null; this.forms.clear(); ch(); } });
+    wc.on('did-navigate', (e, u) => { this.seen = true; this.url = u; this.page = ''; this.error = null; const at = wc.navigationHistory, en = at.getEntryAtIndex(at.getActiveIndex()); this.title = (en && en.title) || ''; this.icon = icons[A.host(u)] || ''; this.going = ''; this.w.place(); this.remember(); ch(); this.offerSoon(); });
+    wc.on('did-navigate-in-page', (e, u, main) => { if (main) { this.url = u; this.remember(); ch(); this.offerSoon(); } });
     wc.on('did-fail-load', (e, code, desc, u, main) => {
       if (!main || code === -3 || this.moving || this.wcId !== id || (this.error && this.error.kind === 'danger')) return; this.going = '';
       if (this.upgraded === u && [-7, -21, -100, -101, -102, -104, -107, -109, -113, -118, -324].includes(code)) { this.upgraded = ''; wc.loadURL(u.replace(/^https:/, 'http:')).catch(() => {}); return; }
@@ -206,6 +220,23 @@ class Tab {
   judge(url, main, sig) { // sygnały ze strony i jej ramek (np. pole karty w ramce)
     if (!cfg.guard || this.error || this.page || !sig || typeof sig !== 'object') return; const g = this.signals = this.signals || {}; for (const k of ['password', 'card', 'blik', 'pesel', 'phone', 'email']) if (sig[k]) g[k] = true; if (main) { g.text = String(sig.text || ''); g.title = String(sig.title || ''); }
     const u = this.wc.getURL(); if (g.text === undefined || passed.has(A.host(u))) return; const x = G.page(u, g); if (x) { this.wc.setAudioMuted(true); this.warn(u, x); }
+  }
+  /* formularze logowania w karcie i jej ramkach; adres zawsze bierzemy z silnika, nie od strony */
+  frames(key) { const out = []; for (const [k, x] of this.forms) { let s = ''; try { s = x.f.isDestroyed && x.f.isDestroyed() ? '' : x.f.origin === 'null' ? '' : P.site(x.f.url); } catch { /* ramka zniknęła */ } if (!s) this.forms.delete(k); else if (!key || s === key) out.push({ ...x, site: s }); } return out; }
+  form(f, kind) { const k = f.processId + ':' + f.routingId, had = this.forms.size; if (kind) this.forms.set(k, { f, kind }); else this.forms.delete(k); if (had !== this.forms.size) this.w.changed(); if (!kind) this.offerSoon(); }
+  sent(url, d) { // wysłany formularz: pytamy o zapis dopiero, gdy logowanie wygląda na udane
+    const key = P.site(url), s = (x) => (typeof x === 'string' ? x : ''); if (!key || !cfg.passwords || this.w.priv || cfg.pwNever.includes(key) || danger(url)) return; let user = s(d && d.user).slice(0, 500); const pass = s(d && d.pass).slice(0, 2000);
+    if (user && !pass) { this.lastUser = { key, user, at: Date.now() }; return; } if (!pass) return; if (!user && this.lastUser && this.lastUser.key === key && Date.now() - this.lastUser.at < 6e5) user = this.lastUser.user;
+    const p = (this.pend = { key, url, user, pass, kind: s(d.kind), at: Date.now() }); for (const n of [3000, 9000]) setTimeout(() => { if (this.pend === p && !this.frames(key).some((x) => x.kind !== 'user')) this.offer(); }, n); setTimeout(() => { if (this.pend === p) this.pend = null; }, 25000);
+  }
+  offerSoon() { if (!this.pend) return; clearTimeout(this.pendT); this.pendT = setTimeout(() => { const p = this.pend; if (!p || this.dead) return; if (p.kind === 'login' && this.frames(p.key).some((x) => x.kind === 'login')) return; this.offer(); }, 1500); }
+  async offer() {
+    const p = this.pend; this.pend = null; if (!p || this.dead || (this.error && this.error.kind === 'danger')) return; const id = p.key + '\n' + p.user; let old = null, extra = '';
+    if (!pw.locked()) { const m = pw.match(p.url), same = m.exact.concat(m.near).find((e) => e.pass === p.pass); if (same) { if (!same.user && p.user) pw.edit(same.id, { user: p.user }); return; } old = m.exact.find((e) => e.user === p.user) || (!p.user && m.exact.length === 1 ? m.exact[0] : null); const x = pw.all().find((e) => e.pass === p.pass); if (x) extra = '\n\n' + T('Tego samego hasła używasz też na {n}. Lepiej ustaw inne.', { n: x.site || x.title }); }
+    if (pwSkip.has(id) && !old) return; if (pw.locked()) pwSkip.add(id);
+    const r = await this.w.ask({ text: T(old ? 'Zaktualizować hasło dla {n}?' : 'Zapisać hasło do {n}?', { n: p.key + (p.user ? ' (' + p.user + ')' : '') }) + extra, yes: T('Zapisz'), no: T('Nie teraz'), never: old ? '' : T('Nigdy dla tej strony'), safe: true });
+    if (r === 'never') { cfg.pwNever = [...new Set([...cfg.pwNever, p.key])]; store.save('settings'); return; } if (r !== true) { pwSkip.add(id); return; } if (!(await pwOpen(this.w))) return;
+    const m = pw.match(p.url), e = m.exact.find((x) => x.user === p.user) || (old && pw.get(old.id)); if (e) { if (e.pass !== p.pass) pw.edit(e.id, { pass: p.pass }); } else pw.put(p); say(T('Gotowe'), this.w); for (const w of wins) w.send('passwords');
   }
   async external(u) { if (this.asking || !/^[a-z][a-z0-9+.-]+:/i.test(u) || /^(javascript|file|data|chrome|devtools|ms-msdt|search-ms|ms-officecmd):/i.test(u)) return; this.asking = true; const yes = await this.w.ask({ text: T('Strona chce otworzyć inny program: {n}', { n: u.split(':')[0] }), yes: T('Otwórz'), no: T('Anuluj') }); this.asking = false; if (yes) shell.openExternal(u).catch(() => {}); }
   go(input) {
@@ -248,7 +279,7 @@ class Tab {
   async pdf() { if (!this.wc || this.page || this.error) return; try { const f = freeName(saveDir(), (this.title || A.host(this.url) || 'strona').slice(0, 100) + '.pdf'); fs.writeFileSync(f, await this.wc.printToPDF({ printBackground: true })); say(T('Zapisano: {n}', { n: path.basename(f) }), this.w); } catch (e) { say(T('Przerwane') + ': PDF', this.w); } }
   state() {
     const n = this.wc && this.wc.navigationHistory;
-    return { id: this.id, url: this.page ? '' : this.going || this.url, title: this.title, icon: this.page ? '' : this.icon, page: this.page, error: this.error, loading: !!this.loading && !this.page, audible: !!this.audible, muted: !!this.muted, blocked: this.blocked, back: !!n && (this.page ? !!this.url : n.canGoBack()), forward: !!n && !this.page && n.canGoForward(), zoom: Math.round(Math.pow(1.2, this.zoom) * 100), off: siteOff(A.host(this.url)), marked: bookmarks.some((b) => b.url === this.url) };
+    return { id: this.id, url: this.page ? '' : this.going || this.url, title: this.title, icon: this.page ? '' : this.icon, page: this.page, error: this.error, loading: !!this.loading && !this.page, audible: !!this.audible, muted: !!this.muted, blocked: this.blocked, back: !!n && (this.page ? !!this.url : n.canGoBack()), forward: !!n && !this.page && n.canGoForward(), zoom: Math.round(Math.pow(1.2, this.zoom) * 100), off: siteOff(A.host(this.url)), marked: bookmarks.some((b) => b.url === this.url), login: !this.page && !this.error && this.frames().length > 0 };
   }
   destroy() { this.dead = true; if (this.view) { try { this.w.win.contentView.removeChildView(this.view); } catch { /* okno zamykane */ } if (this.wc) this.wc.close({ waitForBeforeUnload: false }); this.view = null; } }
 }
@@ -349,7 +380,7 @@ const COMMANDS = {
   mute: (w, id) => { const t = w.tabs.find((x) => x.id === id); if (t) { t.muted = !t.muted; w.place(); w.changed(); } },
   move: (w, id, to) => { const i = w.tabs.findIndex((t) => t.id === id); if (i < 0 || !Number.isInteger(to)) return; const [t] = w.tabs.splice(i, 1); w.tabs.splice(Math.max(0, Math.min(to, w.tabs.length)), 0, t); w.changed(); },
   back: (w) => nav(w.active, -1), forward: (w) => nav(w.active, 1), reload: (w) => reload(w.active), stop: (w) => { const t = w.active; if (t && t.wc) { t.wc.stop(); t.going = ''; w.changed(); } },
-  show: (w, p) => { if (p === 'home') { if (w.active) w.active.show('home'); } else if (['bookmarks', 'history', 'downloads'].includes(p)) toPage(w, p); },
+  show: (w, p) => { if (p === 'home') { if (w.active) w.active.show('home'); } else if (['bookmarks', 'history', 'downloads', 'passwords'].includes(p)) toPage(w, p); },
   mark: (w) => mark(w), window: (w, priv) => { openWindow({ priv: !!priv }); }, full: (w) => toggleFull(w),
   print: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.print(); }, pdf: (w) => { if (w.active) return w.active.pdf(); }, devtools: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.openDevTools(); }, zoom: (w, s) => { if (w.active && [-1, 0, 1].includes(s)) w.active.setZoom(s); },
   find: (w, s, o) => { const t = w.active; if (!t || !t.wc) return; if (!s) t.wc.stopFindInPage('clearSelection'); else t.wc.findInPage(String(s).slice(0, 500), { forward: !o || o.forward !== false, findNext: !!(o && o.first) }); },
@@ -363,7 +394,7 @@ const COMMANDS = {
     if (on && !VAULT) { const r = await w.ask({ text: T('Zalogowane konta zostaną zaszyfrowane Twoim hasłem, więc skradziony plik nic nie da złodziejowi. Sejf nie zatrzyma wirusa, który działa w czasie przeglądania. Zapomnianego hasła nie da się odzyskać. Program uruchomi się ponownie.'), secret: true, twice: true, min: 8, yes: T('OK'), no: T('Anuluj') }); if (!r || !r.pass || r.pass.length < 8) return publicCfg(); const list = await allCookies(); await vault.create(r.pass); vault.save(list); for (const s of [webSession(), fbSession()]) { await s.clearStorageData(); await s.clearCache(); await s.cookies.flushStore(); } restart(); }
     else if (!on && VAULT) { let list = null; for (let bad = false; !list; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło do sejfu logowania'), secret: true, yes: T('OK'), no: T('Anuluj') }); if (!r || typeof r !== 'object') return publicCfg(); list = await vault.open(r.pass); } if (vaultTimer) list = await allCookies(); await putCookies(list, session.fromPartition('persist:web'), session.fromPartition('persist:facebook')); vault.remove(); restart(); } return publicCfg();
   },
-  answer: (w, id, v) => { const a = asks.get(id); if (a && a.w === w) { asks.delete(id); a.done(v === true || v === false || v === null ? v : v && typeof v === 'object' ? { user: String(v.user || ''), pass: String(v.pass || '') } : null); } },
+  answer: (w, id, v) => { const a = asks.get(id); if (a && a.w === w) { asks.delete(id); a.done(v === true || v === false || v === null || v === 'never' ? v : v && typeof v === 'object' ? { user: String(v.user || ''), pass: String(v.pass || '') } : null); } },
   suggest: (w, q) => { q = String(q || '').trim().toLowerCase(); if (!q) return []; const seen = new Set(), out = []; const words = q.split(/\s+/); for (const [list, star] of [[bookmarks, true], [w.priv ? [] : history, false]]) for (const x of list) { if (out.length >= 6) break; const s = (x.title + ' ' + x.url).toLowerCase(), key = x.url.replace(/[#/]+$/, ''); if (!seen.has(key) && words.every((v) => s.includes(v))) { seen.add(key); out.push({ ...pick(x), star }); } } return out; },
   home: (w) => { const n = new Map(); if (!w.priv) for (const x of history.slice(0, 3000)) { let o; try { o = new URL(x.url).origin; } catch { continue; } const e = n.get(o) || { url: o + '/', title: A.host(x.url), n: 0 }; e.n++; n.set(o, e); } return { marks: bookmarks.slice(0, 24).map(pick), top: [...n.values()].sort((a, b) => b.n - a.n).slice(0, 12).map(pick), blocked: cfg.blocked }; },
   bookmarks: () => bookmarks.map(pick), history: (w, q) => { q = String(q || '').toLowerCase(); return history.filter((x) => !q || (x.title + ' ' + x.url).toLowerCase().includes(q)).slice(0, 500).map(pick); },
@@ -381,12 +412,35 @@ const COMMANDS = {
     if (act === 'open' && d.state === 'done') { if (RISKY.test(d.path)) openRisky(w, d); else shell.openPath(d.path); }
     tell('downloads', true);
   },
-  cfg: async (w, k, v) => { if ((k === 'adblock' || k === 'social') && !v && cfg.family && !(await parent(w))) return publicCfg(); if (k === 'familyAllow' && typeof v === 'string' && (await parent(w))) cfg.familyAllow = cfg.familyAllow.filter((x) => x !== v); if (k === 'engine' && Object.hasOwn(A.ENGINES, v)) cfg.engine = v; if (k === 'consent' && ['reject', 'ask', 'accept'].includes(v)) cfg.consent = v; if (['adblock', 'restore', 'social', 'socialAds', 'cookies3'].includes(k) && typeof v === 'boolean') cfg[k] = v; if (k === 'cookies3') say(T('Zmiana zadziała po ponownym uruchomieniu przeglądarki.'), w); if (k === 'dns' && (v === 'off' || Object.hasOwn(DNS, v))) { cfg.dns = v; applyDns(); } if (k === 'fbBox' && typeof v === 'boolean' && v !== cfg.fbBox) { await moveBox(v); cfg.fbBox = v; for (const x of wins) for (const t of x.tabs) if (t.wc && t.stray(t.url)) t.move('', t.wc.navigationHistory.getActiveIndex()); } if (k === 'perm' && typeof v === 'string') delete cfg.perms[v]; store.save('settings'); for (const x of wins) x.changed(); return publicCfg(); },
+  cfg: async (w, k, v) => { if ((k === 'adblock' || k === 'social') && !v && cfg.family && !(await parent(w))) return publicCfg(); if (k === 'familyAllow' && typeof v === 'string' && (await parent(w))) cfg.familyAllow = cfg.familyAllow.filter((x) => x !== v); if (k === 'engine' && Object.hasOwn(A.ENGINES, v)) cfg.engine = v; if (k === 'consent' && ['reject', 'ask', 'accept'].includes(v)) cfg.consent = v; if (['adblock', 'restore', 'social', 'socialAds', 'cookies3', 'passwords'].includes(k) && typeof v === 'boolean') cfg[k] = v; if (k === 'cookies3') say(T('Zmiana zadziała po ponownym uruchomieniu przeglądarki.'), w); if (k === 'dns' && (v === 'off' || Object.hasOwn(DNS, v))) { cfg.dns = v; applyDns(); } if (k === 'fbBox' && typeof v === 'boolean' && v !== cfg.fbBox) { await moveBox(v); cfg.fbBox = v; for (const x of wins) for (const t of x.tabs) if (t.wc && t.stray(t.url)) t.move('', t.wc.navigationHistory.getActiveIndex()); } if (k === 'perm' && typeof v === 'string') delete cfg.perms[v]; store.save('settings'); for (const x of wins) x.changed(); return publicCfg(); },
+  /* hasła: lista dla otwartej strony, wypełnianie, generator i strona „Hasła” */
+  keys: async (w) => { const t = w.active, fs1 = t ? t.frames() : []; if (!fs1.length) return null; if (pw.exists() && !(await pwOpen(w))) return null; const seen = new Set(), list = []; if (!pw.locked()) for (const f of fs1) { const m = pw.match(f.f.url); for (const [l, near] of [[m.exact, false], [m.near, true]]) for (const e of l) if (!seen.has(e.id)) { seen.add(e.id); list.push({ id: e.id, user: e.user, site: e.site, near }); } } return { list: list.slice(0, 30), pass: fs1.some((f) => f.kind !== 'user') }; },
+  fill: async (w, id) => {
+    const t = w.active; if (!t || !(await pwOpen(w))) return; const e = pw.get(id), all = t.frames(), exact = all.filter((f) => e && pw.match(f.f.url).exact.includes(e)); let to = exact; if (!e) return;
+    if (!to.length) { to = all.filter((f) => pw.match(f.f.url).near.includes(e)); if (!to.length || !(await w.ask({ text: T('To hasło zapisano dla {n}. Wypełnić je na tej stronie?', { n: e.site }) + '\n' + to[0].site, yes: T('Wypełnij'), no: T('Anuluj') }))) return; }
+    const now = t.frames(); for (const x of to) if (now.some((n) => n.f === x.f && n.site === x.site)) x.f.send('pw-fill', { user: e.user, pass: e.pass }); // adres ramki sprawdzamy jeszcze raz tuż przed wysłaniem
+    if (t.wc) t.wc.focus();
+  },
+  generate: async (w) => { const t = w.active, f = t && t.frames().find((x) => x.kind !== 'user'); if (!f) return; const url = f.f.url; if (!(await pwOpen(w))) return; const x = t.frames(f.site).find((n) => n.f === f.f); if (!x) return; const pass = P.generate(), old = pw.match(url).exact.find((e) => !e.user); if (old) pw.edit(old.id, { pass }); else pw.put({ url, pass }); x.f.send('pw-fill', { pass, fresh: true }); say(T('Hasło wpisane i zapisane'), w); if (t.wc) t.wc.focus(); },
+  random: () => P.generate(),
+  pwAll: () => (pw.locked() ? { locked: true, exists: pw.exists() } : (pwTouch(), { list: pw.all().map((e) => ({ id: e.id, url: e.url, site: e.site, user: e.user, title: e.title, icon: icons[A.host(e.url)] || '' })).sort((a, b) => (a.site || a.title).localeCompare(b.site || b.title)) })),
+  pwUnlock: (w) => pwOpen(w), pwLock: () => pwLock(),
+  pwGet: (w, id) => { const e = pw.get(id); if (e) pwTouch(); return e ? e.pass : ''; }, pwCopy: async (w, id, what) => { const e = pw.get(id); if (!e) return; pwTouch(); if (what === 'user') { clipPass = ''; await clipboard.writeText(e.user); say(T('Skopiowano'), w); } else { await copySecret(e.pass); say(T('Skopiowano. Schowek wyczyści się za 30 sekund.'), w); } },
+  pwPut: async (w, id, v) => { if (!v || typeof v !== 'object' || !(await pwOpen(w))) return; const x = { url: String(v.url || ''), user: String(v.user || ''), pass: String(v.pass || '') }; if (id) pw.edit(id, x); else if (x.pass) pw.put(x); }, pwDel: async (w, id) => { const e = pw.get(id); if (e && (await w.ask({ text: T('Usunąć to hasło?') + '\n' + pwName(e), yes: T('Usuń'), no: T('Anuluj') })) && !pw.locked()) pw.remove(id); },
+  pwCheck: async () => { if (pw.locked()) return null; pwTouch(); return pw.check(fetchText); },
+  pwImport: async (w) => {
+    if (!(await w.ask({ text: T('W starej przeglądarce wyeksportuj hasła do pliku CSV, a potem wybierz go tutaj. Działa też CSV z Bitwarden i KeePassXC.'), yes: T('Wybierz plik'), no: T('Anuluj'), safe: true })) || !(await pwOpen(w))) return;
+    const r = TEST ? { filePaths: [path.join(TEST, 'import.csv')] } : await dialog.showOpenDialog(w.win, { properties: ['openFile'], filters: [{ name: 'CSV, JSON', extensions: ['csv', 'json'] }] }), f = r.filePaths[0]; if (!f) return; let n = 0;
+    try { if (fs.statSync(f).size > 3e7) throw new Error('za duży'); const items = P.parseImport(fs.readFileSync(f, 'utf8')); if (!(await pwOpen(w))) return; n = pw.merge(items); } catch { await w.ask({ text: T('Nie udało się odczytać pliku. Wybierz plik CSV z przeglądarki, Bitwarden lub KeePassXC.'), yes: T('OK'), no: T('Anuluj') }); return; }
+    if (await w.ask({ text: T('Zaimportowane hasła: {n}', { n }) + '\n\n' + T('Usunąć plik {n}? Są w nim hasła zapisane otwartym tekstem.', { n: path.basename(f) }), yes: T('Usuń'), no: T('Nie teraz'), safe: true })) try { fs.unlinkSync(f); } catch (e) { say(e.message, w); }
+  },
+  pwExport: async (w) => { const r = await w.ask({ text: T('Plik będzie zawierał wszystkie hasła otwartym tekstem. Po przeniesieniu usuń go.') + '\n\n' + T('Podaj hasło główne'), secret: true, yes: T('Eksportuj'), no: T('Anuluj') }); if (!r || typeof r !== 'object') return; if (!(await pw.open(r.pass))) return say(T('Nieprawidłowe hasło'), w); pwTouch(); const f = freeName(saveDir(), 'hasla.csv'); fs.writeFileSync(f, pw.csv(), { mode: 0o600 }); say(T('Zapisano: {n}', { n: path.basename(f) }), w); shell.showItemInFolder(f); },
+  pwMaster: async (w) => { for (let bad = false; ; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło główne'), secret: true, yes: T('OK'), no: T('Anuluj') }); if (!r || typeof r !== 'object') return; if (await pw.open(r.pass)) break; } pwTouch(); const n = await w.ask({ text: T('Ustal hasło główne. Zaszyfruje wszystkie zapisane hasła na tym komputerze. Zapomnianego hasła głównego nie da się odzyskać.'), secret: true, twice: true, min: 8, yes: T('OK'), no: T('Anuluj') }); if (!n || !n.pass || n.pass.length < 8 || pw.locked()) return; await pw.create(n.pass); say(T('Gotowe'), w); },
   site: async (w, h, block) => { if (!block && cfg.family && !(await parent(w))) return publicCfg(); h = String(h || '').replace(/^www\./, '').toLowerCase(); if (!/^[\p{L}\p{N}.:[\]_-]+$/u.test(h)) return publicCfg(); cfg.off = block ? cfg.off.filter((x) => !(h === x || h.endsWith('.' + x))) : [...new Set([...cfg.off, h])]; store.save('settings'); const t = w.active; if (t && t.wc && !t.page && A.host(t.url) === h) t.wc.reload(); w.changed(); return publicCfg(); },
   lists: async () => { await Promise.all([shield.refresh(true), refreshGuard(true)]); return publicCfg(); },
   setDefault: () => { if (process.platform === 'win32') shell.openExternal('ms-settings:defaultapps?registeredAppMachine=' + encodeURIComponent('Web Browser by Paker')); else { app.setAsDefaultProtocolClient('http'); app.setAsDefaultProtocolClient('https'); say(T('Gotowe')); } },
 };
-const publicCfg = () => ({ engine: cfg.engine, adblock: cfg.adblock, consent: cfg.consent, restore: cfg.restore, off: cfg.off, perms: Object.keys(cfg.perms), lists: shield.date(), guard: cfg.guard, social: cfg.social, socialAds: cfg.socialAds, fbBox: cfg.fbBox, cookies3: cfg.cookies3, dns: cfg.dns, family: cfg.family, familyAllow: cfg.familyAllow, vault: VAULT });
+const publicCfg = () => ({ engine: cfg.engine, adblock: cfg.adblock, consent: cfg.consent, restore: cfg.restore, off: cfg.off, perms: Object.keys(cfg.perms), lists: shield.date(), guard: cfg.guard, social: cfg.social, socialAds: cfg.socialAds, fbBox: cfg.fbBox, cookies3: cfg.cookies3, dns: cfg.dns, passwords: cfg.passwords, family: cfg.family, familyAllow: cfg.familyAllow, vault: VAULT });
 function restart() { store.flushAll(); if (TEST) { app.emit('paker-restart'); return; } app.relaunch(); quitting = true; app.quit(); }
 ipcMain.handle('ui', (e, cmd, ...a) => { const w = [...wins].find((x) => x.ui.webContents === e.sender); if (!w || !e.senderFrame || e.senderFrame !== e.sender.mainFrame || e.senderFrame.url.split(/[?#]/)[0] !== UI || !Object.hasOwn(COMMANDS, cmd)) return null; return COMMANDS[cmd](w, ...a); });
 const SOCIAL = fs.readFileSync(path.join(__dirname, 'lib', 'social.js'), 'utf8'), end = TEST ? '(com|org|pl|test)' : '(com|org|pl)';
@@ -401,10 +455,12 @@ ipcMain.on('shield-start', (e) => { let r = null; try { const f = pageFrame(e); 
 ipcMain.handle('shield-dom', (e, dom) => { try { const f = pageFrame(e); return f ? shield.generic(f.url, f === e.sender.mainFrame ? f.url : f.top && f.top.url, dom) : ''; } catch { return ''; } });
 
 ipcMain.on('page-signals', (e, sig) => { const f = pageFrame(e), t = f && tabOf(e.sender.id); if (t) try { t.judge(f.url, f === e.sender.mainFrame, sig); } catch (x) { console.warn('Ocena strony:', x.message); } });
+ipcMain.on('pw-form', (e, k) => { const f = pageFrame(e), t = f && tabOf(e.sender.id); if (t) t.form(f, ['login', 'new', 'user'].includes(k) ? k : ''); });
+ipcMain.on('pw-save', (e, d) => { const f = pageFrame(e), t = f && tabOf(e.sender.id); if (t && f.origin !== 'null') t.sent(f.url, d); });
 
 /* ───── start ───── */
 async function unlock(w, urls) {
-  for (let bad = false; ; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło do sejfu logowania'), secret: true, yes: T('OK'), no: T('Bez logowania') }); if (!r || typeof r !== 'object') break; const list = await vault.open(r.pass); if (list) { await putCookies(list, w.ses, prepare(fbSession())); for (const s of [w.ses, fbSession()]) s.cookies.on('changed', () => { if (!vaultTimer) vaultTimer = setTimeout(() => saveVault().catch(() => {}), 4000); }); break; } }
+  for (let bad = false; ; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło do sejfu logowania'), secret: true, yes: T('OK'), no: T('Bez logowania') }); if (!r || typeof r !== 'object') break; const list = await vault.open(r.pass); if (list) { if (pw.exists() && (await pw.open(r.pass).catch(() => false))) pwTouch(); await putCookies(list, w.ses, prepare(fbSession())); for (const s of [w.ses, fbSession()]) s.cookies.on('changed', () => { if (!vaultTimer) vaultTimer = setTimeout(() => saveVault().catch(() => {}), 4000); }); break; } }
   if (vault.unlocked()) { const on = restoreTabs(w); if (on) { const home = w.tabs.find((t) => t.page === 'home' && !t.url); w.select(on.id); if (home) w.close(home.id); } } for (const u of urls) w.add({ url: u });
 }
 const urlsFrom = (argv) => argv.slice(1).filter((a) => typeof a === 'string' && !a.startsWith('-')).map((a) => (/^https?:\/\//i.test(a) ? a : /\.(html?|pdf|svg|xhtml)$/i.test(a) && path.isAbsolute(a) && fs.existsSync(a) ? pathToFileURL(a).href : '')).filter(Boolean);
@@ -420,7 +476,7 @@ else {
   // Nieprawidłowy certyfikat zawsze zatrzymuje stronę – nie ma obejścia.
   app.on('certificate-error', (e, wc, url, err, cert, cb) => { e.preventDefault(); cb(false); });
   app.whenReady().then(async () => {
-    applyDns(); if (!cfg.fbMoved) { if (cfg.fbBox && !VAULT) await moveBox(true).catch((e) => console.warn('Facebook:', e.message)); cfg.fbMoved = true; store.save('settings'); }
+    applyDns(); powerMonitor.on('lock-screen', pwLock); powerMonitor.on('suspend', pwLock); if (!cfg.fbMoved) { if (cfg.fbBox && !VAULT) await moveBox(true).catch((e) => console.warn('Facebook:', e.message)); cfg.fbMoved = true; store.save('settings'); }
     lang = I18N.code(app.getLocale());
     shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', gate, rewrite: (u) => family.safeUrl(u), headers: (u) => family.headers(u) || {}, isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
     loadGuard(); const urls = urlsFrom(process.argv);
@@ -428,4 +484,4 @@ else {
     if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1500); setInterval(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1800e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); }
   });
 }
-module.exports = { wins, openWindow, vault, saveVault, refreshGuard, danger, clipFocus, clipBlur, sizes: () => [cert.size, threats.size, family.size()], shield: () => shield, cfg, store };
+module.exports = { fetchText, wins, openWindow, vault, saveVault, refreshGuard, danger, pw, pwLock, clipFocus, clipBlur, sizes: () => [cert.size, threats.size, family.size()], shield: () => shield, cfg, store };

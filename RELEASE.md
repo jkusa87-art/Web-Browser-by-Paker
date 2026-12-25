@@ -1,9 +1,12 @@
-Wersja testowa: mniej śledzenia.
+Wersja testowa: menedżer haseł.
 
-- osobny Facebook, Instagram i Messenger: mają własną sesję, więc trudniej połączyć Twoje konto z innymi stronami; dotychczasowe logowanie zostaje przeniesione, ale Messenger może poprosić o PIN do czatów szyfrowanych
-- blokada ciasteczek śledzących z obcych stron
-- szyfrowany DNS (Quad9, do wyboru Cloudflare i AdGuard albo wyłączony)
-- strony nie poznają adresów w sieci domowej przez WebRTC
-- każdą z trzech pierwszych ochron można wyłączyć w ustawieniach programu
+- zapisuje hasła w pliku zaszyfrowanym hasłem głównym, tylko na Twoim komputerze
+- ikona klucza w pasku adresu wypełnia hasło po kliknięciu i tylko na stronie, dla której je zapisano, więc podrobiona strona go nie dostanie
+- wymyśla silne hasła i od razu je zapisuje
+- importuje hasła z Chrome, Edge, Brave, Firefoksa, Bitwarden i KeePassXC (plik CSV)
+- sprawdza hasła słabe, powtórzone i wykradzione, bez wysyłania samych haseł
+- zamyka się po 15 minutach bez użycia i po zablokowaniu komputera
+
+Zapomnianego hasła głównego nie da się odzyskać.
 
 Uwagi: pakersoft@gmail.com

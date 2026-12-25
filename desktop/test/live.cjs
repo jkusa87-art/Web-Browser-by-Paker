@@ -10,5 +10,6 @@ app.whenReady().then(async () => {
     if (n === 'yt-film') try { console.log('FILM', await t.wc.executeJavaScript('(()=>{const v=document.querySelector("video"),p=document.querySelector(".html5-video-player"),r=window.ytInitialPlayerResponse||{};return JSON.stringify({czas:v&&v.currentTime,dlugosc:v&&v.duration,gra:v&&!v.paused,reklama:!!(p&&p.classList.contains("ad-showing")),adPlacements:!!r.adPlacements,status:r.playabilityStatus&&r.playabilityStatus.status})})()')); } catch (e) { console.log('FILM', e.message); }
     console.log('PROBA', n, '| zablokowane:', t.blocked, '| tytuł:', t.title, '| adres:', t.url.slice(0, 90), '| błąd:', t.error && (t.error.why || t.error.code), '|', txt); console.log('  URL', n, (t.log || []).slice(0, 8).map((x) => x.slice(0, 90)).join('  ')); try { execFileSync('import', ['-window', 'root', path.join(process.env.SHOTS, 'live-' + n + '.png')]); } catch { /* bez obrazu */ }
   }
+  await M.pw.create('proba-proba'); const e = M.pw.put({ url: 'https://x.pl', user: 'x', pass: 'password' }), g = M.pw.put({ url: 'https://y.pl', user: 'y', pass: require('../lib/passwords').generate() }), c = await M.pw.check(M.fetchText); console.log('LISTY wycieki', c.failed === 0 && c.marks[e.id].includes('leaked') && !c.marks[g.id]);
   app.exit(0);
 });

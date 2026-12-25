@@ -19,6 +19,7 @@ Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego po
 - **pilnuje Facebooka i komunikatorów:** ukrywa reklamy na Facebooku i Instagramie, zakrywa wpisy wyglądające na fałszywe inwestycje, ostrzega przy prośbach o BLIK i pieniądze (Messenger, WhatsApp, Telegram, OLX, Vinted) i zatrzymuje wysłanie kodu BLIK, dopóki go nie potwierdzisz,
 - **utrudnia kradzież sesji:** ostrzega przed programami od nieznanego wydawcy, nie pozwala czytać ciasteczek przez port debugowania i ma sejf logowania zaszyfrowany hasłem,
 - **ogranicza śledzenie:** Facebook, Instagram i Messenger działają w osobnej sesji, ciasteczka z obcych stron są blokowane, zapytania DNS szyfrowane (Quad9, Cloudflare albo AdGuard), a strony nie poznają adresów w sieci domowej przez WebRTC,
+- **menedżer haseł:** zaszyfrowany hasłem głównym plik tylko na Twoim komputerze, wypełnianie po kliknięciu i tylko na właściwej stronie (podrobiona strona hasła nie dostanie), silne hasła jednym kliknięciem, import z Chrome, Edge, Brave, Firefoksa, Bitwarden i KeePassXC, sprawdzanie słabych, powtórzonych i wykradzionych haseł,
 - **tryb rodzinny z hasłem rodzica:** blokuje pornografię, drastyczne nagrania i hazard, włącza bezpieczne wyszukiwanie i ograniczony YouTube,
 - usuwa z linków parametry śledzące (np. `fbclid`, `gclid`) i wysyła stronom sygnał „nie sprzedawaj moich danych” (GPC),
 - sama odrzuca zbędne pliki cookie w okienkach zgody (można to zmienić),
@@ -26,7 +27,7 @@ Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego po
 - 14 języków, tryb jasny, ciemny i jak w systemie.
 
 ## Czego jeszcze nie ma
-- zapamiętywania haseł, synchronizacji i importu z innych przeglądarek,
+- synchronizacji między urządzeniami i importu zakładek,
 - rozszerzeń,
 - filmów z zabezpieczeniem DRM (Netflix, Disney+, HBO Max, Prime Video),
 - ochrony Google Safe Browsing (są za to listy CERT Polska i HaGeZi oraz własne rozpoznawanie oszustw).
