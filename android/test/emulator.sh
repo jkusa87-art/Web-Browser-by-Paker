@@ -11,6 +11,10 @@ command -v convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/n
 adb install -r -g /tmp/test.apk >/dev/null; adb logcat -c; adb shell am start -W -n $pkg/.MainActivity | grep TotalTime
 want 'uBlock Origin działa' 'uBlock [0-9]'; want 'strażnik działa' 'type":"ready' ; sleep 3; shot start
 want 'listy ostrzeżeń pobrane' 'pelne' 60; log | grep 'lists' | head -5; adb logcat -d | grep -iE 'GeckoConsole|JavaScript Error' | grep -v 'uBlock' | head -8 | cut -c1-300
+# dotyk: zaraz po starcie, zanim ktokolwiek otworzy menu
+mkdir -p /tmp/www; echo '<!doctype html><meta name=viewport content="width=device-width"><title>Dotyk</title><a href="/dotkniete.html" style="position:fixed;inset:0;display:grid;place-items:center;font-size:40px">dotknij</a>' > /tmp/www/dotyk.html; echo '<!doctype html><title>OK</title>dziala' > /tmp/www/dotkniete.html
+(cd /tmp/www && exec python3 -m http.server 8099 >/dev/null 2>&1) & web=$!; trap 'kill $web 2>/dev/null' EXIT; sleep 1; adb reverse tcp:8099 tcp:8099
+go http://localhost:8099/dotyk.html; want 'strona do dotknięcia wczytana' 'gotowa: true http://localhost:8099/dotyk' 20; sleep 3; adb shell input tap 540 1300; want 'dotknięcie strony działa' 'gotowa: true http://localhost:8099/dotkniete' 10; shot dotyk
 go https://www.onet.pl/; maybe 'Onet wczytany' 'gotowa: true https://www.onet' 40; sleep 12; shot onet; adb shell input tap 876 318; sleep 5; shot tarcza; adb shell input keyevent BACK; sleep 1; adb shell input tap 1010 318; sleep 2; shot menu; adb shell input keyevent BACK; sleep 1
 go https://olx.pl-dostawa.example.com/; want 'podrobiona strona zatrzymana' 'gotowa: true moz-extension.*stop.html' 20; sleep 2; shot oszustwo
 go https://www.facebook.com/; maybe 'Facebook wczytany' 'gotowa: true https://(www|m).facebook' 40; sleep 6; shot facebook

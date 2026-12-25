@@ -1,12 +1,9 @@
-Wspólny filtr oszustw Paker, ten sam co w Bezpiecznej Poczcie i Bezpiecznych Komunikatorach.
+Poprawka na Androida: strony znowu reagują na dotyk.
 
-- w rozmowach na Facebooku, Messengerze, WhatsAppie, Telegramie, Discordzie, LinkedInie, Slacku, Teams, OLX i Vinted: ostrzeżenia przed dopłatą do paczki, prośbą o BLIK lub kod, „mam nowy numer”, fałszywą wygraną, pracą za polubienia i fałszywym kupującym
-- na Facebooku, Instagramie i X zakrywa także fałszywe oferty pracy, nagrody i cudowne leki w reklamach
-- „Rozumiem” zapamiętuje wiadomość, więc nie ostrzega o niej drugi raz
-- wyjaśnienia w 14 językach
+- naprawiony błąd, przez który po otwarciu strony nie dało się na niej nic kliknąć ani jej przewinąć
 
-Rozmowy ocenia tylko Twoje urządzenie. Filtr może się pomylić i nie wykryje każdego oszustwa.
+Wersje na Windows i Linuksa działają tak samo jak 0.15.0.
 
-Shared Paker scam filter, the same as in Safe Mail and Safe Messengers. Chats are checked only on your device.
+Android fix: pages respond to touch again.
 
 Uwagi / feedback: pakersoft@gmail.com
