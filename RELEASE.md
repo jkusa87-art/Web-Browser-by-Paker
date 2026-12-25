@@ -1,14 +1,16 @@
-Menedżer haseł także na telefonie.
+Wersja przenośna i wydanie na starsze systemy Windows.
 
-- proponuje zapisanie hasła po zalogowaniu i wypełnia je po dotknięciu klucza w pasku adresu
-- podaje hasło tylko właściwej stronie, więc podrobiona strona go nie dostanie
-- wymyśla silne hasła i sprawdza, które są słabe, powtórzone lub wyciekły
-- hasła są zaszyfrowane hasłem głównym; można je odblokowywać odciskiem palca lub twarzą (Android 10 i nowszy)
-- blokuje się po zgaszeniu ekranu i po 15 minutach bez użycia
-- import i eksport pliku CSV, także do przeniesienia haseł z komputera
+**Który plik wybrać**
+- `Web-Browser-Windows.exe`: Windows 10 i 11 (64-bit), instalator
+- `Web-Browser-Portable.zip`: Windows 10 i 11 bez instalacji, np. na pendrive
+- `Web-Browser-Old-Windows.exe`: Windows 7, 8 i 8.1, także 32-bit; Windows XP SP3 i Vista na próbę
+- `Web-Browser-Old-Windows-Portable.zip`: to samo bez instalacji
+- `Web-Browser-Linux.AppImage`, `Web-Browser-Android.apk`: Linux i Android
 
-Hasła z komputera i telefonu nie łączą się same. Zapomnianego hasła głównego nie da się odzyskać.
+**Wersja przenośna:** rozpakuj cały folder i uruchom program. Zakładki, hasła, ustawienia i pobrane pliki zostają w tym folderze. Zalogowania do stron nie przechodzą na inny komputer, chyba że włączysz sejf logowania.
 
-The password manager is now on Android too: encrypted with your main password, fingerprint unlock, fills only on the right site, CSV import and export.
+**Starsze systemy:** program działa na nieoficjalnym silniku electron-legacy (Chromium 152), bo oficjalny takich systemów już nie obsługuje. Poprawki bezpieczeństwa mogą przychodzić później niż w zwykłej wersji, a sam stary Windows nie dostaje ich wcale. Do banku i ważnych kont loguj się na nowszym urządzeniu. Na Windows 10 i 11 używaj zwykłej wersji.
+
+Portable version (data stays in the program folder) and a 32-bit build for Windows 7, 8 and 8.1, experimental on XP SP3 and Vista. Old Windows gets no security fixes, so do your banking on a newer device.
 
 Uwagi / feedback: pakersoft@gmail.com

@@ -1,0 +1,16 @@
+'use strict';
+// Silnik w WebAssembly musi odpowiadać tak samo jak zwykły: te same reguły, te same adresy, także na pełnych listach.
+const assert = require('node:assert/strict'), A = require('../native/shield.node'), B = require('../native/shield-wasm');
+const lists = ['||doubleclick.net^\n||ads.example^$third-party\n@@||ads.example/ok$script\nonet.pl##.reklama\n##.ad-banner\n||x.test^$csp=script-src none\n||sledz.test/*$removeparam=utm\n/banner[0-9]+/$image', 'pl.test#@#.ad-banner\n||żółć.pl^'];
+const urls = ['https://doubleclick.net/a.js', 'https://ads.example/x.png', 'https://ads.example/ok', 'https://x.test/', 'https://sledz.test/a?utm=1&b=2', 'https://cdn.pl/banner12.png', 'https://xn--kda4b0koi.pl/', 'https://www.googletagmanager.com/gtm.js', 'https://www.onet.pl/style.css', 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js', 'https://connect.facebook.net/pl_PL/fbevents.js', 'zły adres'];
+const same = (a, b, n, bare) => { let k = 0; for (const u of urls) for (const s of ['https://www.onet.pl/', 'https://ads.example/', 'https://pl.test/']) for (const t of ['script', 'image', 'document', 'subdocument', 'xmlhttprequest']) { const r = [B.check(b, u, s, t, 'get'), A.check(a, u, s, t, 'get')].map((v) => { const o = JSON.parse(v); if (bare) delete o.redirect; return o; }); assert.deepEqual(r[0], r[1], n + ' ' + u + ' ' + t); assert.equal(B.csp(b, u, s, t, ''), A.csp(a, u, s, t, '')); k++; }
+  const sort = (x) => { const o = JSON.parse(x); if (bare) delete o.injected_script; else if (o.injected_script) o.injected_script = o.injected_script.split('\n').sort().join('\n'); for (const f in o) if (Array.isArray(o[f])) o[f].sort(); return Array.isArray(o) ? o.sort() : o; }; for (const u of ['https://www.onet.pl/', 'https://pl.test/', 'https://www.youtube.com/watch?v=1', 'https://allegro.pl/']) assert.deepEqual(sort(B.cosmetic(b, u)), sort(A.cosmetic(a, u)), n + ' ' + u);
+  const g = ['["ad-banner","reklama","adsbox"]', '["ad","google_ads"]', '[]']; assert.deepEqual(sort(B.generic(b, ...g)), sort(A.generic(a, ...g))); return k; };
+const speed = (b) => { const t = Date.now(); for (let i = 0; i < 2000; i++) B.check(b, urls[i % 11] + i, 'https://www.onet.pl/', 'script', 'get'); console.log('2000 sprawdzeń w', Date.now() - t, 'ms'); };
+(async () => {
+  const a = A.build(lists, [0, 1]), b = B.build(lists, [0, 1]); let n = same(a, b, 'reguły'); n += same(a, B.load(B.save(b)), 'zapis'); assert.throws(() => B.load(Buffer.from('śmieci')));
+  const got = new Map(), get = async (u) => { if (!got.has(u)) { const r = await fetch(u, { signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error('HTTP ' + r.status); got.set(u, await r.text()); } return got.get(u); }, file = require.resolve('../lib/shield');
+  const make = async (old) => { delete require.cache[file]; if (old) process.env.PAKER_OLD = '1'; else delete process.env.PAKER_OLD; const s = await require(file).build(get, false); return s; };
+  const x = await make(false), y = await make(true); for (const k of ['main', 'cookies']) { n += same(x[k].h, y[k].h, 'pełne listy ' + k); n += same(x[k].h, B.load(B.save(y[k].h)), 'pełne listy po zapisie ' + k, true); } speed(y.main.h);
+  console.log('WebAssembly: OK,', n, 'porównań');
+})().catch((e) => { console.error(e); process.exit(1); });

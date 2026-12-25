@@ -4,6 +4,10 @@ dist/
 shots/
 desktop/native/target/
 desktop/native/shield.node
+desktop/native/shield.wasm
+desktop/native/wasm/target/
+desktop/dist-old/
+desktop/old-engine/
 desktop/lib/filters/
 desktop/installer/uninstall-files.nsh
 desktop/installer/*.exe

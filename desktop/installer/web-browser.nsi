@@ -4,14 +4,21 @@ ManifestDPIAware true
 !define APPNAME "Web Browser by Paker"
 !define EXE "Web Browser by Paker.exe"
 !ifndef VERSION
-  !define VERSION "0.16.0"
+  !define VERSION "0.17.0"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "dist\win-unpacked"
 !endif
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PakerWebBrowser"
 
-OutFile "Web-Browser-Setup-${VERSION}.exe"
+; /DOLD: wydanie 32-bitowe na Windows XP, Vista, 7, 8 i 8.1 (działa też na nowszych)
+!ifdef OLD
+  !define SUFFIX " for Old Systems"
+  OutFile "Web-Browser-Old-Windows-Setup-${VERSION}.exe"
+!else
+  !define SUFFIX ""
+  OutFile "Web-Browser-Setup-${VERSION}.exe"
+!endif
 InstallDir "$PROGRAMFILES64\Web Browser by Paker"
 InstallDirRegKey HKLM "${UNINSTKEY}" "InstallLocation"
 RequestExecutionLevel admin
@@ -27,6 +34,7 @@ VIAddVersionKey "CompanyName" "PakerSoft"
 
 !include "MUI2.nsh"
 !include "x64.nsh"
+!include "WinVer.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
@@ -231,8 +239,8 @@ LangString T_FINISH_TEXT ${LANG_SIMPCHINESE} "安全浏览器 by Paker – 完�
 LangString T_RUN ${LANG_SIMPCHINESE} "运行 安全浏览器 by Paker"
 LangString M_X64 ${LANG_SIMPCHINESE} "本程序需要 64 位 Windows 10 或 11。"
 LangString M_SHORTCUT ${LANG_SIMPCHINESE} "更少广告，更少诈骗"
-Name "$(APPTITLE)"
-BrandingText "$(APPTITLE) ${VERSION}"
+Name "$(APPTITLE)${SUFFIX}"
+BrandingText "$(APPTITLE)${SUFFIX} ${VERSION}"
 
 
 ; Uruchomienie programu na koncie użytkownika (bez uprawnień administratora) – przez Eksploratora.
@@ -303,7 +311,7 @@ Section "Program" SecMain
   ${IfNot} ${FileExists} "$DESKTOP\$(APPTITLE).lnk"
     CreateShortCut "$DESKTOP\$(APPTITLE).lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0 SW_SHOWNORMAL "" "$(M_SHORTCUT)"
   ${EndIf}
-  WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "$(APPTITLE)"
+  WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "$(APPTITLE)${SUFFIX}"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\${EXE},0"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "pakersoft.com"
@@ -330,16 +338,23 @@ FunctionEnd
 
 Function .onInit
   Call LangParse
+!ifndef OLD
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "$(M_X64)"
+  ${OrIfNot} ${AtLeastWin10}
+    MessageBox MB_ICONSTOP "$(M_X64)" /SD IDOK
     Abort
   ${EndIf}
-  SetRegView 64
+!endif
+  ${If} ${RunningX64}
+    SetRegView 64
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
   !insertmacro MUI_UNGETLANGUAGE
-  SetRegView 64
+  ${If} ${RunningX64}
+    SetRegView 64
+  ${EndIf}
 FunctionEnd
 
 Section "Uninstall"

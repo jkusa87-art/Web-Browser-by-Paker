@@ -64,6 +64,7 @@
     "tr": "Reklam engelleme, dolandırıcılık ve sahte site uyarıları, Facebook ve sohbetlerde koruma, ebeveyn parolalı aile modu. Hesap gerekmez.",
     "zh": "广告拦截、诈骗和虚假网站警告、Facebook 与聊天防护、带家长密码的家庭模式。无需账号。"
   },
+  "guide": "https://pakersoft.com/pomoc/?app=web-browser",
   "repo": "jkusa87-art/Web-Browser-by-Paker",
   "asset": "Web-Browser-Windows.exe",
   "silentArgs": "/S",
@@ -91,23 +92,26 @@
     "zh": "测试版。广告拦截、诈骗和虚假网站警告、Facebook 与聊天防护、带家长密码的家庭模式。无需账号。"
   },
   "platforms": {
-    "pl": "Windows 10 / 11 · Linux · Android 8 i nowsze",
-    "en": "Windows 10 / 11 · Linux · Android 8 and later",
-    "de": "Windows 10 / 11 · Linux · Android 8 und neuer",
-    "fr": "Windows 10 / 11 · Linux · Android 8 et ultérieur",
-    "es": "Windows 10 / 11 · Linux · Android 8 y posteriores",
-    "it": "Windows 10 / 11 · Linux · Android 8 e successivi",
-    "pt": "Windows 10 / 11 · Linux · Android 8 e posteriores",
-    "nl": "Windows 10 / 11 · Linux · Android 8 en nieuwer",
-    "cs": "Windows 10 / 11 · Linux · Android 8 a novější",
-    "sk": "Windows 10 / 11 · Linux · Android 8 a novší",
-    "uk": "Windows 10 / 11 · Linux · Android 8 і новіші",
-    "ru": "Windows 10 / 11 · Linux · Android 8 и новее",
-    "tr": "Windows 10 / 11 · Linux · Android 8 ve üzeri",
-    "zh": "Windows 10 / 11 · Linux · Android 8 及更高版本"
+    "pl": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 i nowsze",
+    "en": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 and later",
+    "de": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 und neuer",
+    "fr": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 et ultérieur",
+    "es": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 y posteriores",
+    "it": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 e successivi",
+    "pt": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 e posteriores",
+    "nl": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 en nieuwer",
+    "cs": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 a novější",
+    "sk": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 a novší",
+    "uk": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 і новіші",
+    "ru": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 и новее",
+    "tr": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 ve üzeri",
+    "zh": "Windows 7 / 8 / 10 / 11 · Linux · Android 8 及更高版本"
   },
   "downloads": {
-    "linux": "Web-Browser-Linux.AppImage"
+    "linux": "Web-Browser-Linux.AppImage",
+    "windows-portable": "Web-Browser-Portable.zip",
+    "windows-old": "Web-Browser-Old-Windows.exe",
+    "windows-old-portable": "Web-Browser-Old-Windows-Portable.zip"
   },
   "privacy": "https://github.com/jkusa87-art/Web-Browser-by-Paker/blob/main/PRIVACY.md",
   "android": {

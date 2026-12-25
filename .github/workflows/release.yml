@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci && npx --no-install install-electron && npm audit --omit=dev --audit-level=high
-      - run: npm run native && node tools/build-filters.cjs
+      - run: npm run native && node tools/build-filters.cjs && node tools/build-wasm.cjs && node test/wasm.cjs
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick
       - name: Testy programu
         run: node test/unit.cjs && mkdir -p ../shots && SHOTS=$PWD/../shots xvfb-run -a -s "-screen 0 1300x900x24" npx electron --no-sandbox test/run.cjs --lang=pl
@@ -75,6 +75,14 @@ jobs:
           npm ci; npx --no-install install-electron; npm run native; node tools/build-filters.cjs; node test/unit.cjs
           npx --no-install electron test/run.cjs --lang=pl
           npm run dist:win -- --publish never
+      - name: Wydanie na starsze systemy
+        shell: bash
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          node tools/build-wasm.cjs; node tools/build-old.cjs silnik; PAKER_OLD=1 node tools/build-filters.cjs # od tej chwili lib/filters jest dla silnika 32-bitowego
+          PAKER_OLD=1 ./old-engine/electron.exe test/run.cjs --lang=pl
+          node tools/build-old.cjs
       - name: Instalator
         shell: pwsh
         env: { VERSION: "${{ needs.version.outputs.version }}" }
@@ -86,6 +94,27 @@ jobs:
           & $nsis /DVERSION=$env:VERSION /DSRCDIR=..\dist\win-unpacked web-browser.nsi; if ($LASTEXITCODE -ne 0) { throw "makensis" }
           Pop-Location
           Copy-Item "desktop\installer\Web-Browser-Setup-$env:VERSION.exe" Web-Browser-Windows.exe
+          node desktop/installer/generate-uninstall.js desktop/dist-old/win-ia32-unpacked; if ($LASTEXITCODE -ne 0) { throw "lista plików" }
+          Push-Location desktop\installer
+          & $nsis /DOLD /DVERSION=$env:VERSION /DSRCDIR=..\dist-old\win-ia32-unpacked web-browser.nsi; if ($LASTEXITCODE -ne 0) { throw "makensis" }
+          Pop-Location
+          Copy-Item "desktop\installer\Web-Browser-Old-Windows-Setup-$env:VERSION.exe" Web-Browser-Old-Windows.exe
+      - name: Wersje przenośne
+        shell: pwsh
+        run: |
+          foreach ($x in @(@('desktop\dist\win-unpacked', 'Safe Browser by Paker', 'Web-Browser-Portable.zip'), @('desktop\dist-old\win-ia32-unpacked', 'Safe Browser by Paker for Old Systems', 'Web-Browser-Old-Windows-Portable.zip'))) {
+            $d = "przenosne\$($x[1])"; New-Item -ItemType Directory "$d\Dane" -Force | Out-Null; Copy-Item "$($x[0])\*" $d -Recurse; Copy-Item desktop\installer\license.txt $d
+            Set-Content "$d\Dane\portable.txt" "Wersja przenosna: dane i pobrane pliki zostaja w tym folderze. / Portable version: data and downloads stay in this folder."
+            Push-Location przenosne; 7z a -tzip -mx=7 "..\$($x[2])" $x[1] | Out-Null; if ($LASTEXITCODE -ne 0) { throw "zip" }; Pop-Location
+            $t = Join-Path $env:RUNNER_TEMP "p-$($x[2])"; Expand-Archive $x[2] $t; $exe = Join-Path $t "$($x[1])\Web Browser by Paker.exe"; $dane = Join-Path $t "$($x[1])\Dane"
+            $przed = @(Get-ChildItem $env:APPDATA -Filter '*rowser*' | ForEach-Object Name)
+            $a = Start-Process $exe -PassThru; $ok = $false
+            for ($i=0; $i -lt 80; $i++) { Start-Sleep -Milliseconds 500; $a.Refresh(); if ($a.HasExited) { throw "$($x[2]): program się zamknął" }; if ($a.MainWindowTitle -like '*by Paker') { $ok = $true; break } }
+            if (!$ok) { throw "$($x[2]): brak okna" }; Start-Sleep 4; [void]$a.CloseMainWindow(); if (!$a.WaitForExit(20000)) { throw "nie zamyka się" }
+            if (!(Test-Path "$dane\Local State") -or !(Test-Path "$dane\settings.json")) { Get-ChildItem $dane; throw "$($x[2]): dane nie są obok programu" }
+            $po = @(Get-ChildItem $env:APPDATA -Filter '*rowser*' | ForEach-Object Name); if ("$przed" -ne "$po") { throw "ślady w AppData: $po" }
+            Write-Host "Przenośna $($x[2]): OK, $([int]((Get-Item $x[2]).Length/1MB)) MB"
+          }
       - name: Instalacja, uruchomienie i odinstalowanie
         shell: pwsh
         run: |
@@ -108,8 +137,13 @@ jobs:
           $p = Start-Process (Join-Path $dir 'Odinstaluj.exe') -ArgumentList '/S' -Wait -PassThru; Start-Sleep 6
           if ((Test-Path $exe) -or (Test-Path "$desk\Moja przegladarka.lnk") -or !(Test-Path "$desk\Obcy.lnk") -or (Test-Path 'HKLM:\Software\Clients\StartMenuInternet\PakerWebBrowser')) { throw "odinstalowanie" }
           if (Test-Path $dir) { Get-ChildItem $dir -Recurse | Select-Object -First 20; throw "zostały pliki" }; Write-Host "Odinstalowanie: OK"
+          Remove-Item "$desk\Obcy.lnk"; $p = Start-Process (Resolve-Path Web-Browser-Old-Windows.exe) -ArgumentList '/S' -Wait -PassThru; if ($p.ExitCode -ne 0 -or !(Test-Path $exe)) { throw "instalacja wydania na starsze systemy" }
+          $n = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PakerWebBrowser').DisplayName; if ($n -notlike '*for Old Systems') { throw "nazwa: $n" }
+          $a = Start-Process $exe -PassThru; $ok = $false; for ($i=0; $i -lt 80; $i++) { Start-Sleep -Milliseconds 500; $a.Refresh(); if ($a.HasExited) { throw "stare systemy: program się zamknął" }; if ($a.MainWindowTitle -like '*by Paker') { $ok = $true; break } }
+          if (!$ok) { throw "stare systemy: brak okna" }; Start-Sleep 3; [void]$a.CloseMainWindow(); if (!$a.WaitForExit(20000)) { throw "nie zamyka się" }
+          $p = Start-Process (Join-Path $dir 'Odinstaluj.exe') -ArgumentList '/S' -Wait -PassThru; Start-Sleep 6; if (Test-Path $dir) { Get-ChildItem $dir -Recurse | Select-Object -First 20; throw "stare systemy: zostały pliki" }; Write-Host "Starsze systemy: instalacja, uruchomienie i odinstalowanie OK"
       - uses: actions/upload-artifact@v4
-        with: { name: windows, path: Web-Browser-Windows.exe, if-no-files-found: error }
+        with: { name: windows, path: "Web-Browser-*.*", if-no-files-found: error }
   android:
     needs: version
     permissions: { contents: read }
@@ -129,6 +163,6 @@ jobs:
         run: |
           set -euo pipefail
           tag="v$VERSION"; if gh release view "$tag" >/dev/null 2>&1; then echo 'Wydanie już istnieje'; exit 1; fi
-          (cd dist && ls -la && sha256sum Web-Browser-Windows.exe Web-Browser-Linux.AppImage Web-Browser-Android.apk > SHA256SUMS.txt)
+          (cd dist && ls -la && sha256sum Web-Browser-Windows.exe Web-Browser-Portable.zip Web-Browser-Old-Windows.exe Web-Browser-Old-Windows-Portable.zip Web-Browser-Linux.AppImage Web-Browser-Android.apk > SHA256SUMS.txt)
           gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Bezpieczna Przeglądarka by Paker $tag (wersja testowa)" --notes-file RELEASE.md dist/*
           gh release edit "$tag" --draft=false --latest

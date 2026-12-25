@@ -84,7 +84,7 @@ const openSettings = () => { const b = $('paker-settings'); if (b) b.click(); };
 /* Instrukcje z pakersoft.com w nowej karcie; temat pasuje do otwartej strony programu (kolejność: pomoc/zrodla/web-browser.py). */
 const howTo = () => app.call('open', `https://pakersoft.com/pomoc/?app=web-browser&g=${act().page === 'passwords' ? 3 : window.PRIVATE ? 4 : 0}&lang=${window.LANG}&theme=${document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'}`);
 $('menu').onclick = () => { const t = act(), page = !!t.page || !!t.error; openPop($('menu'), [
-  S.update && mi('gift', T('Jest nowa wersja: {n}', { n: S.update }), () => app.call('open', 'https://pakersoft.com/?app=web-browser')), S.update && el('hr'),
+  S.update && mi('gift', T('Jest nowa wersja: {n}', { n: S.update }), () => app.call('open', S.cfg.own ? 'https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest' : 'https://pakersoft.com/?app=web-browser')), S.update && el('hr'),
   window.ANDROID && !t.page && mi('fwd', T('Dalej'), () => app.call('forward'), '', !t.forward), window.ANDROID && !t.page && mi('rel', T('Odśwież'), () => app.call('reload')), window.ANDROID && !t.page && el('hr'),
   mi('plus', T('Nowa karta'), () => app.call('new'), 'Ctrl+T'), !window.ANDROID && mi('win', T('Nowe okno'), () => app.call('window', false), 'Ctrl+N'), mi('mask', T(window.ANDROID ? 'Karta prywatna' : 'Okno prywatne'), () => app.call('window', true), 'Ctrl+Shift+N'), el('hr'),
   mi('star', T('Zakładki'), () => app.call('show', 'bookmarks'), 'Ctrl+B'), mi('clock', T('Historia'), () => app.call('show', 'history'), 'Ctrl+H'), mi('dl', T('Pobrane'), () => app.call('show', 'downloads'), 'Ctrl+J'), mi('key', T('Hasła'), () => app.call('show', 'passwords')), el('hr'),
