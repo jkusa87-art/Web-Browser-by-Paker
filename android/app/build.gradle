@@ -7,7 +7,7 @@ android {
         applicationId = 'io.github.jkusa87art.webbrowser'
         minSdk = 26
         targetSdk = 36
-        // ta sama wersja co na komputerze (desktop/package.json): 0.18.0 -> 1800
+        // ta sama wersja co na komputerze (desktop/package.json): 0.18.1 -> 1800
         versionName = ver.join('.')
         versionCode = ver[0] * 10000 + ver[1] * 100 + ver[2]
         ndk { abiFilters.addAll((project.findProperty('abi') ?: 'arm64-v8a,armeabi-v7a').split(',')) }

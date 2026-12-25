@@ -1,6 +1,6 @@
 {
   "name": "web-browser-by-paker",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "Safe Browser by Paker — browser with a built-in ad blocker",
   "main": "main.js",
   "author": "PakerSoft (https://pakersoft.com)",
