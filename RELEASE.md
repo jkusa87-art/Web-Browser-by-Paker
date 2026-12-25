@@ -1,9 +1,9 @@
-Wersja testowa: Strażnik Facebooka i komunikatorów.
+Wersja testowa: mniej śledzenia.
 
-- nowa nazwa: Bezpieczna Przeglądarka by Paker (dotąd Przeglądarka Internetowa by Paker); ustawienia i zakładki zostają
-- ukrywa reklamy na Facebooku i Instagramie, a wpisy wyglądające na fałszywe inwestycje zakrywa z ostrzeżeniem
-- ostrzega przy wiadomościach z prośbą o BLIK, przelew lub kod (Messenger, WhatsApp, Telegram, Discord, OLX, Vinted) i podświetla takie słowa
-- gdy w rozmowie pada słowo BLIK, zatrzymuje wysłanie sześciocyfrowego kodu i pyta, czy na pewno
-- treść rozmów nie jest nigdzie zapisywana ani wysyłana; strażnika można wyłączyć w ustawieniach programu
+- osobny Facebook, Instagram i Messenger: mają własną sesję, więc trudniej połączyć Twoje konto z innymi stronami; dotychczasowe logowanie zostaje przeniesione, ale Messenger może poprosić o PIN do czatów szyfrowanych
+- blokada ciasteczek śledzących z obcych stron
+- szyfrowany DNS (Quad9, do wyboru Cloudflare i AdGuard albo wyłączony)
+- strony nie poznają adresów w sieci domowej przez WebRTC
+- każdą z trzech pierwszych ochron można wyłączyć w ustawieniach programu
 
 Uwagi: pakersoft@gmail.com

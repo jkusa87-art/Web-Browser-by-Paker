@@ -18,6 +18,7 @@ Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego po
 - **chroni przed oszustwami:** zatrzymuje strony z listy CERT Polska i list oszustów, rozpoznaje podrobione OLX, Allegro, InPost, banki i urzędy, fałszywe inwestycje, fałszywą pomoc techniczną i „fałszywą CAPTCHĘ”, a polecenie podrzucone do schowka usuwa,
 - **pilnuje Facebooka i komunikatorów:** ukrywa reklamy na Facebooku i Instagramie, zakrywa wpisy wyglądające na fałszywe inwestycje, ostrzega przy prośbach o BLIK i pieniądze (Messenger, WhatsApp, Telegram, OLX, Vinted) i zatrzymuje wysłanie kodu BLIK, dopóki go nie potwierdzisz,
 - **utrudnia kradzież sesji:** ostrzega przed programami od nieznanego wydawcy, nie pozwala czytać ciasteczek przez port debugowania i ma sejf logowania zaszyfrowany hasłem,
+- **ogranicza śledzenie:** Facebook, Instagram i Messenger działają w osobnej sesji, ciasteczka z obcych stron są blokowane, zapytania DNS szyfrowane (Quad9, Cloudflare albo AdGuard), a strony nie poznają adresów w sieci domowej przez WebRTC,
 - **tryb rodzinny z hasłem rodzica:** blokuje pornografię, drastyczne nagrania i hazard, włącza bezpieczne wyszukiwanie i ograniczony YouTube,
 - usuwa z linków parametry śledzące (np. `fbclid`, `gclid`) i wysyła stronom sygnał „nie sprzedawaj moich danych” (GPC),
 - sama odrzuca zbędne pliki cookie w okienkach zgody (można to zmienić),

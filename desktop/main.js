@@ -15,8 +15,9 @@ const UI = pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href;
 const REPO = 'jkusa87-art/Web-Browser-by-Paker';
 const store = require('./lib/store')(app.getPath('userData'));
 const saveDir = require('./lib/paker-folder')('Przeglądarka Internetowa', 'Web Browser');
-const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, family: false, familyAllow: [], familyBlock: [] };
+const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', family: false, familyAllow: [], familyBlock: [] };
 const cfg = store.get('settings', {}); for (const k in DEFAULTS) if (typeof cfg[k] !== typeof DEFAULTS[k]) cfg[k] = structuredClone(DEFAULTS[k]);
+if (cfg.cookies3) app.commandLine.appendSwitch('enable-features', 'ForceThirdPartyCookieBlockingEnabled'); // obce ciasteczka blokuje sam silnik; ciasteczka partycjonowane (osobne dla każdej strony) działają dalej
 const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {});
 const vaultFile = path.join(app.getPath('userData'), 'vault.json'), vault = require('./lib/vault')(vaultFile), VAULT = vault.exists(); // sejf włącza się przy starcie programu
 const family = F.create({ config: () => cfg });
@@ -50,7 +51,7 @@ function danger(url) {
 }
 function gate(d) { // ostatnia kontrola: obejmuje też Wstecz, przekierowania, ramki i pliki
   const main = d.resourceType === 'mainFrame'; if (!main && !cfg.family && d.resourceType !== 'subFrame' && d.resourceType !== 'script' && d.resourceType !== 'other') return false;
-  const x = danger(d.url); if (!x) return false; if (main) { const t = tabOf(d.webContentsId); if (t) setImmediate(() => t.warn(d.url, x)); } return true;
+  const x = danger(d.url); if (!x) { const t = main && d.method === 'GET' && tabOf(d.webContentsId); if (!t || !t.stray(d.url)) return false; t.moving = true; setImmediate(() => t.move(d.url)); return true; } if (main) { const t = tabOf(d.webContentsId); if (t) setImmediate(() => t.warn(d.url, x)); } return true;
 }
 async function parent(w, text) { // prosi o hasło rodzica
   for (let bad = false; ; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + (text || T('Podaj hasło rodzica')), secret: true, yes: T('OK'), no: T('Anuluj') }); if (!r || typeof r !== 'object') return false; if (F.opens(cfg.familyPass, r.pass)) return true; }
@@ -62,7 +63,21 @@ async function clipBlur(w) { if (!cfg.guard) return; const s = await clipboard.r
 
 /* ───── sesje ───── */
 const webSession = () => session.fromPartition(VAULT ? 'vault' : 'persist:web'); // z sejfem sesja istnieje tylko w pamięci
-let vaultDone = false, vaultTimer = 0; const saveVault = async () => { clearTimeout(vaultTimer); vaultTimer = 0; if (vault.unlocked()) vault.save(await vault.read(webSession())); };
+/* Osobny Facebook: strony firmy Meta mają własną sesję, więc na innych stronach nie widać, kto jest zalogowany. */
+const META = new RegExp('(^|\\.)(facebook|instagram|messenger|threads|meta|fbcdn|fbsbx|cdninstagram|fb)\\.(com|net|me' + (TEST ? '|test' : '') + ')$');
+const fbSession = () => session.fromPartition(VAULT ? 'vault-facebook' : 'persist:facebook');
+const sessionFor = (w, u) => (w.priv ? w.ses : prepare(cfg.fbBox && META.test(A.host(u)) ? fbSession() : webSession()));
+const metaCookie = (c) => META.test(String(c.domain || '').replace(/^\./, ''));
+async function allCookies() { const web = await vault.read(webSession()); return cfg.fbBox ? web.filter((c) => !metaCookie(c)).concat(await vault.read(fbSession())) : web; }
+async function putCookies(list, web, fb) { await vault.write(web, list.filter((c) => !cfg.fbBox || !metaCookie(c))); if (cfg.fbBox) await vault.write(fb, list.filter(metaCookie)); await web.cookies.flushStore(); await fb.cookies.flushStore(); }
+async function moveBox(on) { // przenosi zalogowanie na Facebooku między sesjami, żeby nie trzeba było logować się od nowa
+  const from = on ? webSession() : fbSession(), to = on ? fbSession() : webSession(), list = (await vault.read(from)).filter(metaCookie);
+  await vault.write(to, list); for (const c of list) await from.cookies.remove((c.secure ? 'https://' : 'http://') + c.domain.replace(/^\./, '') + c.path, c.name).catch(() => {}); await from.cookies.flushStore(); await to.cookies.flushStore();
+}
+/* Szyfrowany DNS: operator nie widzi zapytań o adresy stron. Gdy serwer nie odpowiada, działa zwykły DNS, żeby internet nie przestał działać. */
+const DNS = { quad9: 'https://dns.quad9.net/dns-query', cloudflare: 'https://chrome.cloudflare-dns.com/dns-query', adguard: 'https://dns.adguard-dns.com/dns-query' };
+function applyDns() { const s = DNS[cfg.dns]; app.configureHostResolver(s ? { secureDnsMode: 'automatic', secureDnsServers: [s] } : { secureDnsMode: 'off' }); }
+let vaultDone = false, vaultTimer = 0; const saveVault = async () => { clearTimeout(vaultTimer); vaultTimer = 0; if (vault.unlocked()) vault.save(await allCookies()); };
 const ready = new WeakSet();
 function prepare(ses, priv) {
   if (ready.has(ses)) return ses; ready.add(ses);
@@ -133,26 +148,35 @@ const say = (text, w) => { for (const x of w ? [w] : wins) x.send('toast', text)
 class Tab {
   constructor(w, o = {}) { this.w = w; this.id = nextId++; this.url = ''; this.title = ''; this.icon = ''; this.page = o.page || 'home'; this.blocked = 0; this.zoom = 0; this.lazy = o.lazy || ''; if (this.lazy) { this.url = this.lazy; this.title = o.title || ''; this.page = ''; this.icon = icons[A.host(this.url)] || ''; } }
   get wc() { return this.view && !this.view.webContents.isDestroyed() ? this.view.webContents : null; }
-  make(options) {
-    if (this.wc) return this.wc;
-    this.view = new WebContentsView({ ...options, webPreferences: { ...(options && options.webPreferences), session: this.w.ses, contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, plugins: true, nodeIntegrationInSubFrames: true, preload: undefined, spellcheck: true } });
+  stray(u) { return !this.w.priv && !!this.wc && !this.wc.opener && this.ses !== sessionFor(this.w, u); } // okna logowania otwarte przez stronę zostają w jej sesji
+  load(u) { if (this.wc && this.ses !== sessionFor(this.w, u)) this.move(u); else this.make(null, u).loadURL(u).catch(() => {}); }
+  move(u, i) { // ta sama karta w innej sesji: nowy widok z dotychczasową historią Wstecz/Dalej
+    this.moving = false; const old = this.view, n = this.wc && this.wc.navigationHistory; if (this.dead || !n) return; let list = n.getAllEntries();
+    if (i === undefined) { list = list.slice(0, n.getActiveIndex() + 1).filter((x) => x.url && x.url !== 'about:blank'); i = list.length; list.push({ url: u, title: '' }); } u = list[i].url;
+    this.view = null; this.shown = false; this.w.win.contentView.removeChildView(old); this.error = null; this.page = ''; this.make(null, u); old.webContents.close({ waitForBeforeUnload: false });
+    this.going = u; (list.length > 1 ? this.wc.navigationHistory.restore({ entries: list, index: i }) : this.wc.loadURL(u)).catch(() => {}); this.w.top = ''; this.w.place(); this.w.changed(); if (this.w.active === this) this.wc.focus();
+  }
+  make(options, u) {
+    if (this.wc) return this.wc; if (!options || !this.ses) this.ses = sessionFor(this.w, u);
+    this.view = new WebContentsView({ ...options, webPreferences: { ...(options && options.webPreferences), session: this.ses, contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, plugins: true, nodeIntegrationInSubFrames: true, preload: undefined, spellcheck: true } });
     this.view.setBackgroundColor('#ffffff'); this.wcId = this.view.webContents.id; this.bind(this.view.webContents); this.w.place(); return this.wc;
   }
   bind(wc) {
+    const id = wc.id; wc.setWebRTCIPHandlingPolicy('default_public_interface_only'); // strona nie pozna adresów w sieci domowej ani prawdziwego adresu obok VPN
     const ch = () => this.w.changed();
     wc.on('page-title-updated', (e, t) => { this.title = t; this.remember(); ch(); });
     wc.on('page-favicon-updated', (e, list) => this.favicon(list));
     wc.on('did-start-loading', () => { this.loading = true; ch(); });
     wc.on('did-stop-loading', () => { this.loading = false; ch(); });
     wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { this.going = d.url; this.blocked = 0; this.signals = null; ch(); } });
-    wc.on('did-navigate', (e, u) => { this.seen = true; this.url = u; this.page = ''; this.error = null; this.title = ''; this.icon = icons[A.host(u)] || ''; this.going = ''; this.w.place(); this.remember(); ch(); });
+    wc.on('did-navigate', (e, u) => { this.seen = true; this.url = u; this.page = ''; this.error = null; const at = wc.navigationHistory, en = at.getEntryAtIndex(at.getActiveIndex()); this.title = (en && en.title) || ''; this.icon = icons[A.host(u)] || ''; this.going = ''; this.w.place(); this.remember(); ch(); });
     wc.on('did-navigate-in-page', (e, u, main) => { if (main) { this.url = u; this.remember(); ch(); } });
     wc.on('did-fail-load', (e, code, desc, u, main) => {
-      if (!main || code === -3 || (this.error && this.error.kind === 'danger')) return; this.going = '';
+      if (!main || code === -3 || this.moving || this.wcId !== id || (this.error && this.error.kind === 'danger')) return; this.going = '';
       if (this.upgraded === u && [-7, -21, -100, -101, -102, -104, -107, -109, -113, -118, -324].includes(code)) { this.upgraded = ''; wc.loadURL(u.replace(/^https:/, 'http:')).catch(() => {}); return; }
       this.error = { kind: code <= -200 && code > -300 ? 'cert' : 'load', code: desc || String(code), url: u }; this.url = u; this.page = ''; this.w.place(); ch();
     });
-    wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit' || quitting) return; this.error = { kind: 'crash', code: d.reason, url: this.url }; this.w.place(); ch(); });
+    wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit' || quitting || this.wcId !== id) return; this.error = { kind: 'crash', code: d.reason, url: this.url }; this.w.place(); ch(); });
     const guard = (e, u, main) => {
       if (/^https?:/i.test(u)) { const x = main && danger(u); if (x) { e.preventDefault(); this.warn(u, x); } return; }
       if (/^(about|blob|data|view-source):/i.test(u)) return;
@@ -166,9 +190,9 @@ class Tab {
       if (!/^(https?:|about:blank|blob:)/i.test(d.url) && d.url) { if (!/^(file|data|javascript|chrome):/i.test(d.url)) this.external(d.url); return { action: 'deny' }; }
       if (danger(d.url)) { this.w.add({ url: d.url }); return { action: 'deny' }; }
       // karta zachowuje związek ze stroną, która ją otworzyła – potrzebne np. przy „Zaloguj się przez Google”
-      return { action: 'allow', createWindow: (o) => { const t = new Tab(this.w); t.page = ''; this.w.tabs.splice(this.w.tabs.indexOf(this) + 1, 0, t); const c = t.make(o); if (d.disposition !== 'background-tab') this.w.select(t.id); ch(); return c; } };
+      return { action: 'allow', createWindow: (o) => { const t = new Tab(this.w); t.page = ''; t.ses = this.ses; this.w.tabs.splice(this.w.tabs.indexOf(this) + 1, 0, t); const c = t.make(o); if (d.disposition !== 'background-tab') this.w.select(t.id); ch(); return c; } };
     });
-    wc.on('close', () => this.w.close(this.id)); wc.on('destroyed', () => { if (!this.dead) this.w.close(this.id); });
+    wc.on('close', () => { if (this.wcId === id) this.w.close(this.id); }); wc.on('destroyed', () => { if (!this.dead && this.wcId === id) this.w.close(this.id); });
     wc.on('enter-html-full-screen', () => { this.w.htmlFull = this; this.w.win.setFullScreen(true); this.w.place(); });
     wc.on('leave-html-full-screen', () => { if (this.w.htmlFull === this) { this.w.htmlFull = null; this.w.win.setFullScreen(this.w.userFull); this.w.place(); } });
     wc.on('audio-state-changed', (e) => { this.audible = e.audible; ch(); });
@@ -188,17 +212,17 @@ class Tab {
     const p = A.parse(input, cfg.engine); if (!p) return;
     this.lazy = ''; this.error = null; this.upgraded = p.upgraded ? p.url : ''; this.page = '';
     const x = danger(p.url); if (x) return this.warn(p.url, x);
-    this.going = p.url; if (!this.url) this.url = p.url; this.make().loadURL(p.url).catch(() => {}); this.w.place(); this.w.changed();
+    this.going = p.url; if (!this.url) this.url = p.url; this.load(p.url); this.w.place(); this.w.changed();
     if (this.w.active === this) this.wc.focus();
   }
-  wake() { if (this.lazy) { const u = this.lazy; this.lazy = ''; const x = danger(u); if (x) this.warn(u, x); else this.make().loadURL(u).catch(() => {}); } }
+  wake() { if (this.lazy) { const u = this.lazy; this.lazy = ''; const x = danger(u); if (x) this.warn(u, x); else this.load(u); } }
   show(page) { this.page = page; if (this.wc) { this.wc.stop(); this.wc.setAudioMuted(true); } this.w.place(); this.w.changed(); }
   setZoom(step) { if (!this.wc) return; this.zoom = step === 0 ? 0 : Math.max(-5, Math.min(7, this.wc.getZoomLevel() + step * 0.5)); this.wc.setZoomLevel(this.zoom); this.w.changed(); }
   async favicon(list) {
     const u = (list || []).find((x) => /^(https?|data):/.test(x)), h = A.host(this.url); if (!u) return;
     if (icons[h] && this.icon) return;
     try {
-      let s = u; if (!/^data:/.test(u)) { const r = await this.w.ses.fetch(u, { signal: AbortSignal.timeout(8000) }), type = (r.headers.get('content-type') || 'image/x-icon').split(';')[0]; if (!r.ok || !/^image\//.test(type)) return; const b = Buffer.from(await r.arrayBuffer()); if (b.length > 60000) return; s = `data:${type};base64,${b.toString('base64')}`; }
+      let s = u; if (!/^data:/.test(u)) { const r = await (this.ses || this.w.ses).fetch(u, { signal: AbortSignal.timeout(8000) }), type = (r.headers.get('content-type') || 'image/x-icon').split(';')[0]; if (!r.ok || !/^image\//.test(type)) return; const b = Buffer.from(await r.arrayBuffer()); if (b.length > 60000) return; s = `data:${type};base64,${b.toString('base64')}`; }
       if (!/^data:image\//.test(s) || s.length > 90000 || h !== A.host(this.url)) return; this.icon = s; this.w.changed();
       if (!this.w.priv) { icons[h] = s; const k = Object.keys(icons); if (k.length > 400) delete icons[k[0]]; store.save('icons'); }
     } catch { /* bez ikony */ }
@@ -304,7 +328,7 @@ function keys(w, e, i) {
 }
 const toggleFull = (w) => { w.userFull = !w.userFull; w.win.setFullScreen(w.userFull); w.changed(); };
 const reopen = (w) => { const x = w.closed.pop(); if (x) { const t = w.add({ url: x.url }); w.tabs.splice(w.tabs.indexOf(t), 1); w.tabs.splice(x.i, 0, t); w.changed(); } };
-function nav(t, d) { if (!t) return; if (t.page && d < 0 && t.url && t.wc) { t.page = ''; t.w.place(); t.w.changed(); return; } const n = t.wc && t.wc.navigationHistory; if (!n) return; if (t.error && d < 0 && t.error.kind === 'danger') { t.error = null; t.url = t.wc.getURL(); if (!t.url) t.page = 'home'; t.w.place(); t.w.changed(); return; } if (d < 0 ? n.canGoBack() : n.canGoForward()) { t.error = null; d < 0 ? n.goBack() : n.goForward(); } }
+function nav(t, d) { if (!t) return; if (t.page && d < 0 && t.url && t.wc) { t.page = ''; t.w.place(); t.w.changed(); return; } const n = t.wc && t.wc.navigationHistory; if (!n) return; if (t.error && d < 0 && t.error.kind === 'danger') { t.error = null; t.url = t.wc.getURL(); if (!t.url) t.page = 'home'; t.w.place(); t.w.changed(); return; } if (d < 0 ? n.canGoBack() : n.canGoForward()) { const i = n.getActiveIndex() + d, x = n.getEntryAtIndex(i); if (x && t.stray(x.url)) return t.move('', i); t.error = null; d < 0 ? n.goBack() : n.goForward(); } }
 function reload(t, hard) { if (!t || t.page) return; if (t.error) { const u = t.error.url; t.error = null; if (t.wc && !t.wc.isCrashed()) t.go(u); else { if (t.wc) t.wc.reload(); else t.go(u); t.w.place(); t.w.changed(); } return; } if (t.wc) hard ? t.wc.reloadIgnoringCache() : t.wc.reload(); }
 function toPage(w, page) { const a = w.active; if (a && a.page) { a.show(page); } else { const t = w.tabs.find((x) => x.page === page); if (t) w.select(t.id); else w.add({ page }); } }
 function mark(w) { const t = w.active; if (!t || t.page || !/^https?:/.test(t.url)) return; const i = bookmarks.findIndex((b) => b.url === t.url); if (i >= 0) bookmarks.splice(i, 1); else bookmarks.unshift({ url: t.url, title: t.title || A.host(t.url), t: Date.now() }); store.save('bookmarks'); for (const x of wins) { x.changed(); x.send('lists'); } }
@@ -336,8 +360,8 @@ const COMMANDS = {
     else if (!on && cfg.family && (await parent(w))) { cfg.family = false; delete cfg.familyPass; store.save('settings'); say(T('Gotowe'), w); } return publicCfg();
   },
   vault: async (w, on) => {
-    if (on && !VAULT) { const r = await w.ask({ text: T('Zalogowane konta zostaną zaszyfrowane Twoim hasłem, więc skradziony plik nic nie da złodziejowi. Sejf nie zatrzyma wirusa, który działa w czasie przeglądania. Zapomnianego hasła nie da się odzyskać. Program uruchomi się ponownie.'), secret: true, twice: true, min: 8, yes: T('OK'), no: T('Anuluj') }); if (!r || !r.pass || r.pass.length < 8) return publicCfg(); const s = webSession(), list = await vault.read(s); await vault.create(r.pass); vault.save(list); await s.clearStorageData(); await s.clearCache(); await s.cookies.flushStore(); restart(); }
-    else if (!on && VAULT) { let list = null; for (let bad = false; !list; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło do sejfu logowania'), secret: true, yes: T('OK'), no: T('Anuluj') }); if (!r || typeof r !== 'object') return publicCfg(); list = await vault.open(r.pass); } if (vaultTimer) list = await vault.read(webSession()); const s = session.fromPartition('persist:web'); await vault.write(s, list); await s.cookies.flushStore(); vault.remove(); restart(); } return publicCfg();
+    if (on && !VAULT) { const r = await w.ask({ text: T('Zalogowane konta zostaną zaszyfrowane Twoim hasłem, więc skradziony plik nic nie da złodziejowi. Sejf nie zatrzyma wirusa, który działa w czasie przeglądania. Zapomnianego hasła nie da się odzyskać. Program uruchomi się ponownie.'), secret: true, twice: true, min: 8, yes: T('OK'), no: T('Anuluj') }); if (!r || !r.pass || r.pass.length < 8) return publicCfg(); const list = await allCookies(); await vault.create(r.pass); vault.save(list); for (const s of [webSession(), fbSession()]) { await s.clearStorageData(); await s.clearCache(); await s.cookies.flushStore(); } restart(); }
+    else if (!on && VAULT) { let list = null; for (let bad = false; !list; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło do sejfu logowania'), secret: true, yes: T('OK'), no: T('Anuluj') }); if (!r || typeof r !== 'object') return publicCfg(); list = await vault.open(r.pass); } if (vaultTimer) list = await allCookies(); await putCookies(list, session.fromPartition('persist:web'), session.fromPartition('persist:facebook')); vault.remove(); restart(); } return publicCfg();
   },
   answer: (w, id, v) => { const a = asks.get(id); if (a && a.w === w) { asks.delete(id); a.done(v === true || v === false || v === null ? v : v && typeof v === 'object' ? { user: String(v.user || ''), pass: String(v.pass || '') } : null); } },
   suggest: (w, q) => { q = String(q || '').trim().toLowerCase(); if (!q) return []; const seen = new Set(), out = []; const words = q.split(/\s+/); for (const [list, star] of [[bookmarks, true], [w.priv ? [] : history, false]]) for (const x of list) { if (out.length >= 6) break; const s = (x.title + ' ' + x.url).toLowerCase(), key = x.url.replace(/[#/]+$/, ''); if (!seen.has(key) && words.every((v) => s.includes(v))) { seen.add(key); out.push({ ...pick(x), star }); } } return out; },
@@ -347,7 +371,7 @@ const COMMANDS = {
   clear: async (w, what) => {
     if (cfg.family && !(await parent(w))) return false;
     if (what === 'history') { history.length = 0; store.save('history'); const inUse = new Set(bookmarks.map((b) => A.host(b.url))); for (const k in icons) if (!inUse.has(k)) delete icons[k]; store.save('icons'); store.set('session', []); for (const x of wins) { x.closed = []; x.changed(); } }
-    if (what === 'cookies') { const s = webSession(); await s.clearStorageData(); await s.clearCache(); await s.clearAuthCache(); }
+    if (what === 'cookies') for (const s of [webSession(), fbSession()]) { await s.clearStorageData(); await s.clearCache(); await s.clearAuthCache(); }
     return true;
   },
   download: (w, act, id) => {
@@ -357,12 +381,12 @@ const COMMANDS = {
     if (act === 'open' && d.state === 'done') { if (RISKY.test(d.path)) openRisky(w, d); else shell.openPath(d.path); }
     tell('downloads', true);
   },
-  cfg: async (w, k, v) => { if ((k === 'adblock' || k === 'social') && !v && cfg.family && !(await parent(w))) return publicCfg(); if (k === 'familyAllow' && typeof v === 'string' && (await parent(w))) cfg.familyAllow = cfg.familyAllow.filter((x) => x !== v); if (k === 'engine' && Object.hasOwn(A.ENGINES, v)) cfg.engine = v; if (k === 'consent' && ['reject', 'ask', 'accept'].includes(v)) cfg.consent = v; if (['adblock', 'restore', 'social', 'socialAds'].includes(k) && typeof v === 'boolean') cfg[k] = v; if (k === 'perm' && typeof v === 'string') delete cfg.perms[v]; store.save('settings'); for (const x of wins) x.changed(); return publicCfg(); },
+  cfg: async (w, k, v) => { if ((k === 'adblock' || k === 'social') && !v && cfg.family && !(await parent(w))) return publicCfg(); if (k === 'familyAllow' && typeof v === 'string' && (await parent(w))) cfg.familyAllow = cfg.familyAllow.filter((x) => x !== v); if (k === 'engine' && Object.hasOwn(A.ENGINES, v)) cfg.engine = v; if (k === 'consent' && ['reject', 'ask', 'accept'].includes(v)) cfg.consent = v; if (['adblock', 'restore', 'social', 'socialAds', 'cookies3'].includes(k) && typeof v === 'boolean') cfg[k] = v; if (k === 'cookies3') say(T('Zmiana zadziała po ponownym uruchomieniu przeglądarki.'), w); if (k === 'dns' && (v === 'off' || Object.hasOwn(DNS, v))) { cfg.dns = v; applyDns(); } if (k === 'fbBox' && typeof v === 'boolean' && v !== cfg.fbBox) { await moveBox(v); cfg.fbBox = v; for (const x of wins) for (const t of x.tabs) if (t.wc && t.stray(t.url)) t.move('', t.wc.navigationHistory.getActiveIndex()); } if (k === 'perm' && typeof v === 'string') delete cfg.perms[v]; store.save('settings'); for (const x of wins) x.changed(); return publicCfg(); },
   site: async (w, h, block) => { if (!block && cfg.family && !(await parent(w))) return publicCfg(); h = String(h || '').replace(/^www\./, '').toLowerCase(); if (!/^[\p{L}\p{N}.:[\]_-]+$/u.test(h)) return publicCfg(); cfg.off = block ? cfg.off.filter((x) => !(h === x || h.endsWith('.' + x))) : [...new Set([...cfg.off, h])]; store.save('settings'); const t = w.active; if (t && t.wc && !t.page && A.host(t.url) === h) t.wc.reload(); w.changed(); return publicCfg(); },
   lists: async () => { await Promise.all([shield.refresh(true), refreshGuard(true)]); return publicCfg(); },
   setDefault: () => { if (process.platform === 'win32') shell.openExternal('ms-settings:defaultapps?registeredAppMachine=' + encodeURIComponent('Web Browser by Paker')); else { app.setAsDefaultProtocolClient('http'); app.setAsDefaultProtocolClient('https'); say(T('Gotowe')); } },
 };
-const publicCfg = () => ({ engine: cfg.engine, adblock: cfg.adblock, consent: cfg.consent, restore: cfg.restore, off: cfg.off, perms: Object.keys(cfg.perms), lists: shield.date(), guard: cfg.guard, social: cfg.social, socialAds: cfg.socialAds, family: cfg.family, familyAllow: cfg.familyAllow, vault: VAULT });
+const publicCfg = () => ({ engine: cfg.engine, adblock: cfg.adblock, consent: cfg.consent, restore: cfg.restore, off: cfg.off, perms: Object.keys(cfg.perms), lists: shield.date(), guard: cfg.guard, social: cfg.social, socialAds: cfg.socialAds, fbBox: cfg.fbBox, cookies3: cfg.cookies3, dns: cfg.dns, family: cfg.family, familyAllow: cfg.familyAllow, vault: VAULT });
 function restart() { store.flushAll(); if (TEST) { app.emit('paker-restart'); return; } app.relaunch(); quitting = true; app.quit(); }
 ipcMain.handle('ui', (e, cmd, ...a) => { const w = [...wins].find((x) => x.ui.webContents === e.sender); if (!w || !e.senderFrame || e.senderFrame !== e.sender.mainFrame || e.senderFrame.url.split(/[?#]/)[0] !== UI || !Object.hasOwn(COMMANDS, cmd)) return null; return COMMANDS[cmd](w, ...a); });
 const SOCIAL = fs.readFileSync(path.join(__dirname, 'lib', 'social.js'), 'utf8'), end = TEST ? '(com|org|pl|test)' : '(com|org|pl)';
@@ -380,7 +404,7 @@ ipcMain.on('page-signals', (e, sig) => { const f = pageFrame(e), t = f && tabOf(
 
 /* ───── start ───── */
 async function unlock(w, urls) {
-  for (let bad = false; ; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło do sejfu logowania'), secret: true, yes: T('OK'), no: T('Bez logowania') }); if (!r || typeof r !== 'object') break; const list = await vault.open(r.pass); if (list) { await vault.write(w.ses, list); w.ses.cookies.on('changed', () => { if (!vaultTimer) vaultTimer = setTimeout(() => saveVault().catch(() => {}), 4000); }); break; } }
+  for (let bad = false; ; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło do sejfu logowania'), secret: true, yes: T('OK'), no: T('Bez logowania') }); if (!r || typeof r !== 'object') break; const list = await vault.open(r.pass); if (list) { await putCookies(list, w.ses, prepare(fbSession())); for (const s of [w.ses, fbSession()]) s.cookies.on('changed', () => { if (!vaultTimer) vaultTimer = setTimeout(() => saveVault().catch(() => {}), 4000); }); break; } }
   if (vault.unlocked()) { const on = restoreTabs(w); if (on) { const home = w.tabs.find((t) => t.page === 'home' && !t.url); w.select(on.id); if (home) w.close(home.id); } } for (const u of urls) w.add({ url: u });
 }
 const urlsFrom = (argv) => argv.slice(1).filter((a) => typeof a === 'string' && !a.startsWith('-')).map((a) => (/^https?:\/\//i.test(a) ? a : /\.(html?|pdf|svg|xhtml)$/i.test(a) && path.isAbsolute(a) && fs.existsSync(a) ? pathToFileURL(a).href : '')).filter(Boolean);
@@ -395,7 +419,8 @@ else {
   app.on('will-quit', () => { cfg.blocked = Math.round(cfg.blocked); store.save('settings'); store.flushAll(); });
   // Nieprawidłowy certyfikat zawsze zatrzymuje stronę – nie ma obejścia.
   app.on('certificate-error', (e, wc, url, err, cert, cb) => { e.preventDefault(); cb(false); });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    applyDns(); if (!cfg.fbMoved) { if (cfg.fbBox && !VAULT) await moveBox(true).catch((e) => console.warn('Facebook:', e.message)); cfg.fbMoved = true; store.save('settings'); }
     lang = I18N.code(app.getLocale());
     shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', gate, rewrite: (u) => family.safeUrl(u), headers: (u) => family.headers(u) || {}, isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
     loadGuard(); const urls = urlsFrom(process.argv);

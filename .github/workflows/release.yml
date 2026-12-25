@@ -34,6 +34,7 @@ jobs:
         run: node test/unit.cjs && mkdir -p ../shots && SHOTS=$PWD/../shots xvfb-run -a -s "-screen 0 1300x900x24" npx electron --no-sandbox test/run.cjs --lang=pl
       - name: Test sejfu i list ostrzeżeń
         run: |
+          xvfb-run -a npx electron --no-sandbox test/cookies.cjs --lang=pl
           export VAULT_DIR=$(mktemp -d); for i in 1 2; do xvfb-run -a npx electron --no-sandbox test/vault.cjs --lang=pl; done
           node test/lists.cjs
       - run: npm run dist -- --publish never
