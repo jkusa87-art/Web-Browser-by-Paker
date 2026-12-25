@@ -11,11 +11,15 @@ if (['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address
 
 const TEST = process.env.PAKER_TEST_DIR; // testy: osobny folder danych
 if (TEST) { app.setPath('userData', TEST); app.setPath('desktop', TEST); }
+// Wersja przenośna: gdy obok programu jest folder „Dane” z plikiem portable.txt, wszystko (dane i pobrane pliki) zostaje w folderze programu.
+const HOME = path.dirname(process.execPath), PORTABLE = !TEST && process.platform === 'win32' && app.isPackaged && (() => { try { const d = path.join(HOME, 'Dane'); fs.accessSync(path.join(d, 'portable.txt')); fs.writeFileSync(path.join(d, 'zapis.tmp'), ''); fs.unlinkSync(path.join(d, 'zapis.tmp')); return d; } catch { return ''; } })();
+if (PORTABLE) { app.setPath('userData', PORTABLE); app.setPath('desktop', HOME); }
+const OLD = require('./package.json').old === true || process.env.PAKER_OLD === '1', WIN = process.platform === 'win32' ? +require('os').release().split('.')[0] : 0; // OLD: wydanie na starsze systemy Windows; WIN: 5 = XP, 6 = Vista–8.1, 10 = 10 i 11
 const UI = pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href;
 const REPO = 'jkusa87-art/Web-Browser-by-Paker';
 const store = require('./lib/store')(app.getPath('userData'));
 const saveDir = require('./lib/paker-folder')('Przeglądarka Internetowa', 'Web Browser');
-const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', passwords: true, pwNever: [], family: false, familyAllow: [], familyBlock: [] };
+const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', passwords: true, pwNever: [], oldWarned: false, family: false, familyAllow: [], familyBlock: [] };
 const cfg = store.get('settings', {}); for (const k in DEFAULTS) if (typeof cfg[k] !== typeof DEFAULTS[k]) cfg[k] = structuredClone(DEFAULTS[k]);
 if (cfg.cookies3) app.commandLine.appendSwitch('enable-features', 'ForceThirdPartyCookieBlockingEnabled'); // obce ciasteczka blokuje sam silnik; ciasteczka partycjonowane (osobne dla każdej strony) działają dalej
 const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {});
@@ -149,7 +153,7 @@ function startDownload(item, wc, priv) {
 }
 function keepDownloads() { if (downloads.length > 300) downloads.length = 300; store.set('downloads', downloads.filter((d) => !d.priv && !liveDownloads.has(d.id))); }
 const publicDownloads = (priv) => downloads.filter((d) => priv || !d.priv).map((d) => ({ id: d.id, name: d.name, state: d.state, got: d.got, size: d.size, at: d.at, host: A.host(d.url) }));
-const publisher = (file) => new Promise((done) => { if (process.platform !== 'win32') return done(''); execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$s=Get-AuthenticodeSignature -LiteralPath $env:PAKER_FILE; if($s.Status -eq "Valid"){$s.SignerCertificate.GetNameInfo("SimpleName",$false)}'], { env: { ...process.env, PAKER_FILE: file }, timeout: 15000, windowsHide: true }, (e, out) => done(e ? '' : String(out).trim().slice(0, 120))); });
+const publisher = (file) => new Promise((done) => { if (process.platform !== 'win32' || WIN < 6) return done(''); execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$s=Get-AuthenticodeSignature -LiteralPath $env:PAKER_FILE; if($s.Status -eq "Valid"){$s.SignerCertificate.GetNameInfo("SimpleName",$false)}'], { env: { ...process.env, PAKER_FILE: file }, timeout: 15000, windowsHide: true }, (e, out) => done(e ? '' : String(out).trim().slice(0, 120))); });
 async function openRisky(w, d) {
   const lines = [d.name, G.disguised(d.name) ? T('Ten plik udaje dokument, a jest programem. Prawie na pewno jest niebezpieczny.') : '']; if (process.platform === 'win32' && /\.(exe|msi|dll|scr|ps1|cat|appx|msix)$/i.test(d.path)) { const p = await publisher(d.path); lines.push(p ? T('Wydawca: {n}', { n: p }) : T('Nieznany wydawca. Takie programy często kradną hasła i zalogowane konta.')); } if (d.url) lines.push(A.host(d.url));
   if (await w.ask({ text: lines.filter(Boolean).join('\n') + '\n\n' + T('Ten plik może uruchomić program na komputerze. Otwórz go tylko, jeśli ufasz stronie, z której pochodzi.'), safe: true, yes: T('Anuluj'), no: T('Otwórz') }) === false) shell.openPath(d.path);
@@ -438,9 +442,9 @@ const COMMANDS = {
   pwMaster: async (w) => { for (let bad = false; ; bad = true) { const r = await w.ask({ text: (bad ? T('Nieprawidłowe hasło') + '\n' : '') + T('Podaj hasło główne'), secret: true, yes: T('OK'), no: T('Anuluj') }); if (!r || typeof r !== 'object') return; if (await pw.open(r.pass)) break; } pwTouch(); const n = await w.ask({ text: T('Ustal hasło główne. Zaszyfruje wszystkie zapisane hasła na tym urządzeniu. Zapomnianego hasła głównego nie da się odzyskać.'), secret: true, twice: true, min: 8, yes: T('OK'), no: T('Anuluj') }); if (!n || !n.pass || n.pass.length < 8 || pw.locked()) return; await pw.create(n.pass); say(T('Gotowe'), w); },
   site: async (w, h, block) => { if (!block && cfg.family && !(await parent(w))) return publicCfg(); h = String(h || '').replace(/^www\./, '').toLowerCase(); if (!/^[\p{L}\p{N}.:[\]_-]+$/u.test(h)) return publicCfg(); cfg.off = block ? cfg.off.filter((x) => !(h === x || h.endsWith('.' + x))) : [...new Set([...cfg.off, h])]; store.save('settings'); const t = w.active; if (t && t.wc && !t.page && A.host(t.url) === h) t.wc.reload(); w.changed(); return publicCfg(); },
   lists: async () => { await Promise.all([shield.refresh(true), refreshGuard(true)]); return publicCfg(); },
-  setDefault: () => { if (process.platform === 'win32') shell.openExternal('ms-settings:defaultapps?registeredAppMachine=' + encodeURIComponent('Web Browser by Paker')); else { app.setAsDefaultProtocolClient('http'); app.setAsDefaultProtocolClient('https'); say(T('Gotowe')); } },
+  setDefault: () => { if (WIN === 6) execFile('control.exe', ['/name', 'Microsoft.DefaultPrograms', '/page', 'pageDefaultProgram']); else if (WIN >= 10) shell.openExternal('ms-settings:defaultapps?registeredAppMachine=' + encodeURIComponent('Web Browser by Paker')); else { app.setAsDefaultProtocolClient('http'); app.setAsDefaultProtocolClient('https'); say(T('Gotowe')); } },
 };
-const publicCfg = () => ({ engine: cfg.engine, adblock: cfg.adblock, consent: cfg.consent, restore: cfg.restore, off: cfg.off, perms: Object.keys(cfg.perms), lists: shield.date(), guard: cfg.guard, social: cfg.social, socialAds: cfg.socialAds, fbBox: cfg.fbBox, cookies3: cfg.cookies3, dns: cfg.dns, passwords: cfg.passwords, family: cfg.family, familyAllow: cfg.familyAllow, vault: VAULT });
+const publicCfg = () => ({ portable: !!PORTABLE, own: OLD || !!PORTABLE, engine: cfg.engine, adblock: cfg.adblock, consent: cfg.consent, restore: cfg.restore, off: cfg.off, perms: Object.keys(cfg.perms), lists: shield.date(), guard: cfg.guard, social: cfg.social, socialAds: cfg.socialAds, fbBox: cfg.fbBox, cookies3: cfg.cookies3, dns: cfg.dns, passwords: cfg.passwords, family: cfg.family, familyAllow: cfg.familyAllow, vault: VAULT });
 function restart() { store.flushAll(); if (TEST) { app.emit('paker-restart'); return; } app.relaunch(); quitting = true; app.quit(); }
 ipcMain.handle('ui', (e, cmd, ...a) => { const w = [...wins].find((x) => x.ui.webContents === e.sender); if (!w || !e.senderFrame || e.senderFrame !== e.sender.mainFrame || e.senderFrame.url.split(/[?#]/)[0] !== UI || !Object.hasOwn(COMMANDS, cmd)) return null; return COMMANDS[cmd](w, ...a); });
 const S = require('./lib/oszustwa'), lib = (f) => fs.readFileSync(path.join(__dirname, 'lib', f), 'utf8').trim(), SOCIAL = lib('oszustwa.js') + '\n;' + lib('social.js'), GOOD = G.BRANDS.flatMap((b) => b.ok).filter((d) => d.includes('.')).concat('gov.pl', 'google.com', 'youtube.com', 'youtu.be', 'pakersoft.com'), end = TEST ? '(com|org|pl|test)' : '(com|org|pl)';
@@ -466,6 +470,7 @@ async function unlock(w, urls) {
 const urlsFrom = (argv) => argv.slice(1).filter((a) => typeof a === 'string' && !a.startsWith('-')).map((a) => (/^https?:\/\//i.test(a) ? a : /\.(html?|pdf|svg|xhtml)$/i.test(a) && path.isAbsolute(a) && fs.existsSync(a) ? pathToFileURL(a).href : '')).filter(Boolean);
 async function fetchText(url) { const r = await session.fromPartition('filter-lists').fetch(url, { signal: AbortSignal.timeout(60000), credentials: 'omit', cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }
 async function checkUpdate() { try { const v = JSON.parse(await fetchText(`https://api.github.com/repos/${REPO}/releases/latest`)).tag_name.replace(/^v/, ''), n = (s) => s.split('.').reduce((a, x) => a * 1000 + (+x || 0), 0); if (/^\d+\.\d+\.\d+$/.test(v) && n(v) > n(app.getVersion())) { updateTo = v; for (const w of wins) w.send('update', v); } } catch { /* bez sieci */ } }
+async function oldNotice() { const w = [...wins][0]; if (w && (await w.ask({ text: T('Ten Windows nie dostaje już poprawek bezpieczeństwa i żadna przeglądarka tego nie naprawi. Do przeglądania stron wystarczy, ale do banku i ważnych kont loguj się na nowszym komputerze lub telefonie.'), yes: T('Rozumiem'), no: T('Nie teraz'), safe: true })) === true) { cfg.oldWarned = true; store.save('settings'); } }
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   Menu.setApplicationMenu(null);
@@ -481,6 +486,7 @@ else {
     shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', gate, rewrite: (u) => family.safeUrl(u), headers: (u) => family.headers(u) || {}, isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
     loadGuard(); const urls = urlsFrom(process.argv);
     if (VAULT) unlock(openWindow(), urls); else openWindow({ urls, restore: true, priv: process.argv.includes('--private') });
+    if (OLD && !cfg.oldWarned && ((WIN && WIN < 10) || process.env.PAKER_OLD)) oldNotice();
     if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1500); setInterval(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1800e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); }
   });
 }

@@ -2,7 +2,8 @@
 /* Blokada reklam na silniku adblock-rust – tym samym, którego używa Brave (moduł native/).
    Dwa zestawy: reklamy i śledzenie oraz okienka o plikach cookie. Licznik i wyłącznik działają osobno dla każdej strony. */
 const fs = require('fs'), path = require('path');
-const N = require('../native/shield.node'), L = require('./lists');
+const L = require('./lists');
+let N; if (process.env.PAKER_OLD) N = require('../native/shield-wasm'); else try { N = require('../native/shield.node'); } catch (e) { try { N = require('../native/shield-wasm'); } catch { throw e; } } // wydanie na starsze systemy ma tylko silnik w WebAssembly
 const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
 const BUNDLED = path.join(__dirname, 'filters');
 
