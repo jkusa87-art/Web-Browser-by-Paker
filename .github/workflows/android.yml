@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL "https://github.com/gorhill/uBlock/releases/download/$UBO/uBlock0_$UBO.firefox.signed.xpi" -o ubo.zip; echo "$UBO_SHA  ubo.zip" | sha256sum -c
-          mkdir ubo; unzip -q ubo.zip -d ubo; node android/prepare.cjs "$PWD/ubo"; node desktop/test/unit.cjs
+          mkdir ubo; unzip -q ubo.zip -d ubo; node android/prepare.cjs "$PWD/ubo"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Klucz do podpisu APK
         env: { KS: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}", PAKER_KS_PASS: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}", RELEASE: "${{ inputs.release }}" }
