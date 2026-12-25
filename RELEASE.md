@@ -1,11 +1,12 @@
-Wersja testowa: Bezpieczna Przeglądarka na Androida.
+Wspólny filtr oszustw Paker, ten sam co w Bezpiecznej Poczcie i Bezpiecznych Komunikatorach.
 
-- telefon i tablet z Androidem 8 lub nowszym
-- silnik Firefoksa z wbudowanym uBlock Origin; numer przy tarczy pokazuje, ile zablokował, a dotknięcie tarczy wyłącza blokadę na jednej stronie
-- ostrzeżenia przed fałszywymi stronami, bankami i inwestycjami, strażnik Facebooka, osobny Facebook
-- szyfrowany DNS, tryb rodzinny z hasłem rodzica, karty prywatne, zakładki, historia, pobieranie, PDF
-- hasła wpisuje menedżer haseł z telefonu; własny sejf haseł jest na razie tylko na komputerze
+- w rozmowach na Facebooku, Messengerze, WhatsAppie, Telegramie, Discordzie, LinkedInie, Slacku, Teams, OLX i Vinted: ostrzeżenia przed dopłatą do paczki, prośbą o BLIK lub kod, „mam nowy numer”, fałszywą wygraną, pracą za polubienia i fałszywym kupującym
+- na Facebooku, Instagramie i X zakrywa także fałszywe oferty pracy, nagrody i cudowne leki w reklamach
+- „Rozumiem” zapamiętuje wiadomość, więc nie ostrzega o niej drugi raz
+- wyjaśnienia w 14 językach
 
-Wersje na Windows i Linuksa działają jak 0.13.0.
+Rozmowy ocenia tylko Twoje urządzenie. Filtr może się pomylić i nie wykryje każdego oszustwa.
 
-Uwagi: pakersoft@gmail.com
+Shared Paker scam filter, the same as in Safe Mail and Safe Messengers. Chats are checked only on your device.
+
+Uwagi / feedback: pakersoft@gmail.com

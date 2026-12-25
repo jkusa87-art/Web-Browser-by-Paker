@@ -1,6 +1,6 @@
 'use strict';
 /* Strażnik: zatrzymuje strony oszustów i (w trybie rodzinnym) strony dla dorosłych. Ocena odbywa się w telefonie, adresy nigdzie nie są wysyłane. */
-const G = Paker('./guard'), F = Paker('./family'), T = (k, v) => PakerI18n.t(lang, k, v); let lang = 'en';
+const G = Paker('./guard'), S = Paker('./oszustwa'), GOOD = G.BRANDS.flatMap((b) => b.ok).filter((d) => d.includes('.')).concat('gov.pl', 'google.com', 'youtube.com', 'youtu.be', 'pakersoft.com'), F = Paker('./family'), T = (k, v) => PakerI18n.t(lang, k, v); let lang = 'en';
 const cfg = { guard: true, social: true, socialAds: true, adblock: true, family: false, familyAllow: [] }, passed = new Set(), sig = new Map(), family = F.create({ config: () => cfg });
 const H = 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/', LISTS = [['cert', 'https://hole.cert.pl/domains/v2/domains.txt', 1, 100], ['t0', H + 'tif.mini-onlydomains.txt', 12, 1000], ['t1', H + 'fake-onlydomains.txt', 12, 1000]]; let cert = new Set(), threats = new Set();
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } }, STOP = browser.runtime.getURL('stop.html');
@@ -21,8 +21,8 @@ let busy = false, tries = 0; async function refresh() {
 }
 
 /* strażnik Facebooka i komunikatorów: tekst ostrzeżeń w języku programu */
-const FEED = /(^|\.)(facebook|instagram|x|twitter)\.(com|org|pl)$/, CHAT = /(^|\.)(facebook|messenger|instagram|web\.whatsapp|web\.telegram|discord|olx|vinted|allegrolokalnie)\.(com|org|pl)$/;
-function social(url) { const h = host(url), chat = CHAT.test(h); if (!cfg.guard || !cfg.social || (!chat && !FEED.test(h))) return null; return { host: h, chat, ads: cfg.socialAds && cfg.adblock, text: { ad: T('Reklama ukryta. Kliknij, aby pokazać.'), scam: T('To wygląda na oszustwo: fałszywa inwestycja. Kliknij, aby mimo to pokazać.'), ask: T('Ta wiadomość może być oszustwem. Zadzwoń do tej osoby, zanim wyślesz pieniądze lub kod: jej konto mogło zostać przejęte.'), code: T('Stop: wygląda na to, że wysyłasz kod BLIK. Zadzwoń najpierw do tej osoby. Po podaniu kodu pieniędzy zwykle nie da się odzyskać.'), send: T('Wyślij mimo to'), shop: T('Uwaga: przenoszenie rozmowy poza serwis albo link „do odbioru pieniędzy” to typowe oszustwo na sprzedających.'), ok: T('Rozumiem') }, ...G.social }; }
+const FEED = /(^|\.)(facebook|instagram|x|twitter)\.(com|org|pl)$/, CHAT = /(^|\.)(facebook|messenger|instagram|web\.whatsapp|web\.telegram|discord|olx|vinted|allegrolokalnie|linkedin|app\.slack|teams\.microsoft|teams\.live|web\.snapchat|gg)\.(com|org|pl)$/;
+function social(url) { const h = host(url), chat = CHAT.test(h); if (!cfg.guard || !cfg.social || (!chat && !FEED.test(h))) return null; return { host: h, chat, wide: true, good: GOOD, kinds: S.pack(lang), ads: cfg.socialAds && cfg.adblock, text: { ad: T('Reklama ukryta. Kliknij, aby pokazać.'), scam: T('To wygląda na oszustwo: fałszywa inwestycja. Kliknij, aby mimo to pokazać.'), ask: T('Ta wiadomość może być oszustwem. Zadzwoń do tej osoby, zanim wyślesz pieniądze lub kod: jej konto mogło zostać przejęte.'), code: T('Stop: wygląda na to, że wysyłasz kod BLIK. Zadzwoń najpierw do tej osoby. Po podaniu kodu pieniędzy zwykle nie da się odzyskać.'), send: T('Wyślij mimo to'), shop: T('Uwaga: przenoszenie rozmowy poza serwis albo link „do odbioru pieniędzy” to typowe oszustwo na sprzedających.'), ok: T('Rozumiem') }, ...G.social }; }
 
 /* rozmowa z programem i ze stronami */
 let port = null, seq = 0; const waits = new Map(), tell = (m) => { if (port) port.postMessage(m); };
