@@ -15,9 +15,9 @@ browser.webRequest.onBeforeSendHeaders.addListener((d) => { const h = family.hea
 
 /* listy ostrzeżeń */
 async function load() { const s = await browser.storage.local.get(null); if (s.cfg) Object.assign(cfg, s.cfg); if (s.lang) lang = s.lang; if (s.cert) cert = new Set(F.parse(s.cert.text)); threats = new Set(['t0', 't1'].flatMap((n) => (s[n] ? F.parse(s[n].text) : []))); family.load(F.LISTS.map((u, i) => (s['f' + i] ? s['f' + i].text : ''))); return s; }
-let busy = false; async function refresh() {
-  if (busy) return; busy = true; try { const want = LISTS.concat(cfg.family ? F.LISTS.map((u, i) => ['f' + i, u, 12, 10]) : []), s = await browser.storage.local.get(want.map((x) => x[0])); let got = 0;
-    for (const [n, u, hours, min] of want) { if (s[n] && Date.now() - s[n].at < hours * 3600e3) continue; try { const r = await fetch(u, { cache: 'no-store', credentials: 'omit' }); if (!r.ok) throw new Error('HTTP ' + r.status); const text = await r.text(); if (F.parse(text).length < min) throw new Error('za krótka lista'); await browser.storage.local.set({ [n]: { at: Date.now(), text } }); got++; } catch (e) { console.warn('Lista', n, e.message); } } if (got) await load(); tell({ type: 'lists', ok: cert.size > 1e4 && threats.size > 1e4 ? 'pelne' : 'puste', cert: cert.size, threats: threats.size, family: family.size() }); } finally { busy = false; }
+let busy = false, tries = 0; async function refresh() {
+  if (busy) return; busy = true; try { const want = LISTS.concat(cfg.family ? F.LISTS.map((u, i) => ['f' + i, u, 12, 10]) : []), s = await browser.storage.local.get(want.map((x) => x[0])); let got = 0; const bad = [];
+    for (const [n, u, hours, min] of want) { if (s[n] && Date.now() - s[n].at < hours * 3600e3) continue; try { const r = await fetch(u, { cache: 'no-store', credentials: 'omit' }); if (!r.ok) throw new Error('HTTP ' + r.status); const text = await r.text(); if (F.parse(text).length < min) throw new Error('za krótka lista'); await browser.storage.local.set({ [n]: { at: Date.now(), text } }); got++; } catch (e) { bad.push(n + ': ' + e.message); } } if (got) await load(); if (!bad.length) tries = 0; else if (tries < 6) setTimeout(refresh, 20e3 * 2 ** tries++); tell({ bad: bad.join('; '), type: 'lists', ok: cert.size > 1e4 && threats.size > 1e4 ? 'pelne' : 'puste', cert: cert.size, threats: threats.size, family: family.size() }); } finally { busy = false; }
 }
 
 /* strażnik Facebooka i komunikatorów: tekst ostrzeżeń w języku programu */
