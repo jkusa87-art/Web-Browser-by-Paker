@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' }
+def ver = new groovy.json.JsonSlurper().parse(new File(rootDir, '../desktop/package.json')).version.split(/\./).collect { it as int }
+android {
+    namespace = 'io.github.jkusa87art.webbrowser'
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    defaultConfig {
+        applicationId = 'io.github.jkusa87art.webbrowser'
+        minSdk = 26
+        targetSdk = 36
+        // ta sama wersja co na komputerze (desktop/package.json): 0.14.0 -> 1400
+        versionName = ver.join('.')
+        versionCode = ver[0] * 10000 + ver[1] * 100 + ver[2]
+        ndk { abiFilters.addAll((project.findProperty('abi') ?: 'arm64-v8a,armeabi-v7a').split(',')) }
+    }
+    // wspólny klucz rodziny Paker (alias „paker”), w GitHub Actions z sekretów
+    signingConfigs { paker { def ks = System.getenv('PAKER_KS_FILE'); if (ks) { storeFile = file(ks); storePassword = System.getenv('PAKER_KS_PASS'); keyAlias = 'paker'; keyPassword = System.getenv('PAKER_KS_PASS') } } }
+    buildTypes { release { minifyEnabled = false; signingConfig = System.getenv('PAKER_KS_FILE') ? signingConfigs.paker : signingConfigs.debug } }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    packaging { jniLibs { useLegacyPackaging = true }; resources { excludes += ['META-INF/*.version', 'META-INF/LICENSE*', 'META-INF/NOTICE*'] } }
+    androidResources { ignoreAssetsPattern = '!.svn:!.git:!.DS_Store:!*.scc:!CVS:!thumbs.db' } // uBlock Origin ma foldery zaczynające się od „_”
+    lint { checkReleaseBuilds = false }
+}
+dependencies { implementation 'org.mozilla.geckoview:geckoview:162.0.20261218144139' }

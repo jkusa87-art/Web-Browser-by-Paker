@@ -1,0 +1,60 @@
+name: Android
+on:
+  push: { branches: ['test-android-*'] }
+  workflow_call:
+    inputs: { release: { type: string, default: 'false' } }
+    secrets: { ANDROID_KEYSTORE_BASE64: { required: false }, ANDROID_KEYSTORE_PASSWORD: { required: false } }
+permissions: { contents: read }
+env: { UBO: '1.78.2', UBO_SHA: '8e2ab7a53250b3543318fe5bf98c5017333296b5d24d6070add67142818d10fe' }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Zasoby i uBlock Origin
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/gorhill/uBlock/releases/download/$UBO/uBlock0_$UBO.firefox.signed.xpi" -o ubo.zip; echo "$UBO_SHA  ubo.zip" | sha256sum -c
+          mkdir ubo; unzip -q ubo.zip -d ubo; node android/prepare.cjs "$PWD/ubo"; node desktop/test/unit.cjs
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Klucz do podpisu APK
+        env: { KS: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}", PAKER_KS_PASS: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}", RELEASE: "${{ inputs.release }}" }
+        run: |
+          set -euo pipefail
+          if [[ -n "$KS" && -n "$PAKER_KS_PASS" ]]; then umask 077; printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/paker.keystore"; echo "PAKER_KS_FILE=$RUNNER_TEMP/paker.keystore" >> "$GITHUB_ENV"; echo "PAKER_KS_PASS=$PAKER_KS_PASS" >> "$GITHUB_ENV"; echo 'INFO klucz: jest'
+          elif [[ "$RELEASE" == true ]]; then echo 'Brak klucza do podpisu'; exit 1; else echo 'INFO klucz: brak, podpis testowy'; fi
+      - name: APK
+        working-directory: android
+        run: |
+          set -euo pipefail
+          gradle assembleRelease --no-daemon -q 2>&1 | tee /tmp/g.log | grep -E "^e: |error|FAILED|What went|^> |wrong" | head -60 || true; test -f app/build/outputs/apk/release/app-release.apk || { tail -60 /tmp/g.log; exit 1; }
+          cp app/build/outputs/apk/release/app-release.apk ../Web-Browser-Android.apk; ls -la ../Web-Browser-Android.apk
+      - name: Sprawdzenie APK
+        env: { GH_TOKEN: "${{ github.token }}", RELEASE: "${{ inputs.release }}" }
+        run: |
+          set -euo pipefail
+          t=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1); a="$(dirname "$t")/aapt"; v=$(node -p "require('./desktop/package.json').version"); "$t" verify Web-Browser-Android.apk
+          b=$("$a" dump badging Web-Browser-Android.apk); grep -E "^package|sdkVersion|native-code" <<< "$b" | sed 's/^/INFO /'; [[ "$b" == *"name='io.github.jkusa87art.webbrowser'"* && "$b" == *"versionName='$v'"* ]]
+          cert() { "$t" verify --print-certs "$1" | grep 'certificate SHA-256' | sort; }; cert Web-Browser-Android.apk | sed 's/^/INFO /'
+          if [[ "$RELEASE" == true ]] && p=$(gh release view --json tagName,assets --jq 'select(any(.assets[];.name=="Web-Browser-Android.apk"))|.tagName') && [[ -n "$p" ]]; then mkdir -p previous; gh release download "$p" --pattern Web-Browser-Android.apk --dir previous; [[ "$(cert previous/Web-Browser-Android.apk)" == "$(cert Web-Browser-Android.apk)" ]]; echo 'INFO ten sam podpis'; fi
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/paker.keystore"; echo "PAKER_KS_FILE=" >> "$GITHUB_ENV"; echo "PAKER_KS_PASS=" >> "$GITHUB_ENV"
+      - name: APK dla emulatora
+        env: { PAKER_KS_FILE: '', PAKER_KS_PASS: '' }
+        working-directory: android
+        run: gradle assembleRelease --no-daemon -q -Pabi=x86_64 && cp app/build/outputs/apk/release/app-release.apk /tmp/test.apk
+      - name: Próba na telefonie (emulator)
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          s="$ANDROID_HOME/cmdline-tools/latest/bin"; i='system-images;android-35;google_apis;x86_64'; "$s/sdkmanager" "$i" emulator platform-tools > /dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"; echo no | "$s/avdmanager" create avd -n t -k "$i" -d pixel_6 --force > /dev/null
+          "$ANDROID_HOME/emulator/emulator" -avd t -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 4096 -cores 4 -change-locale pl-PL > /tmp/emu.log 2>&1 &
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"; timeout 300 adb wait-for-device; for n in $(seq 1 100); do [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 3; done; bash android/test/emulator.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: Web-Browser-Android.apk, if-no-files-found: error }

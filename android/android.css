@@ -1,0 +1,8 @@
+/* Telefon: większe pola dotyku, górna belka tylko na stronach programu, karty przewijane palcem. */
+.android{-webkit-tap-highlight-color:transparent}.android body{user-select:none;-webkit-user-select:none}.android kbd,.android #zoom,.android .zr,.android .desk{display:none!important}
+.android.web header{display:none}.android.web #tabs{margin-right:54px}.android.web body::before{content:'';position:fixed;top:0;right:0;width:54px;height:40px;background:var(--bg)}.android #tabs{overflow-x:auto;scrollbar-width:none;height:40px;padding-top:4px}.android #tabs::-webkit-scrollbar{display:none}.android .tab{flex:0 0 150px;font-size:13.5px}.android .tab.on{flex-basis:170px}.android .tab .x{width:30px;height:30px}.android .tab.narrow:not(.on) .x{display:grid}.android #add{width:40px}
+.android .ic{width:42px;height:42px}.android #bar{height:52px;gap:0;padding:0 4px}.android #addr{height:40px;margin:0 2px}.android #lock,.android .in{height:36px;min-width:36px}.android #url{font-size:16px}.android .mi{min-height:46px;font-size:15.5px}.android #pop{width:min(320px,calc(100vw - 16px))}.android #sugg{left:8px!important;width:calc(100vw - 16px)!important}
+.android #page,.android #err{padding:14px}.android #ask input{height:46px;font-size:16px}.android .btn{min-height:44px}.android .btn.sm{min-height:38px}
+.android #find input{flex:1;width:auto;min-width:0}.android .sw{min-height:42px}.android #paker-set .ps-box{max-height:calc(100vh - 20px);overflow:auto}
+@media (max-width:600px){.android #fwd,.android #rel,.android #dl{display:none}}
+@media (max-height:480px){.android header{height:40px}.android #tabs{height:34px;padding-top:0}.android #bar{height:44px}.android .ic{height:36px}.android #addr{height:36px}}

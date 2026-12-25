@@ -1,0 +1,315 @@
+package io.github.jkusa87art.webbrowser
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.Dialog
+import android.app.role.RoleManager
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.Base64
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
+import android.webkit.URLUtil
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import org.json.JSONArray
+import org.json.JSONObject
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
+import org.mozilla.geckoview.WebRequestError
+import org.mozilla.geckoview.WebResponse
+import java.io.File
+import java.io.InputStream
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+/**
+ * Bezpieczna Przeglądarka by Paker na Androida. Okno programu (assets/ui) to WebView bez dostępu do internetu poza pakersoft.com,
+ * a strony pokazuje silnik Firefoksa (GeckoView) z wbudowanym uBlock Origin i strażnikiem przed oszustwami (assets/straznik).
+ */
+class MainActivity : Activity() {
+    private class Tab(val n: Int, val session: GeckoSession, val ctx: String, val priv: Boolean) { var kept = false; var url = ""; var action: WebExtension.Action? = null; var desktop = false }
+    private class Load(val o: JSONObject) { @Volatile var cancel = false }
+
+    companion object {
+        private const val TAG = "PakerWeb"
+        private var runtime: GeckoRuntime? = null
+        private var ublock: WebExtension? = null
+        private var guard: WebExtension? = null
+        private var port: WebExtension.Port? = null
+        private val META = Regex("(^|\\.)(facebook|instagram|messenger|threads|meta|fbcdn|fbsbx|cdninstagram|fb)\\.(com|net|me)$")
+        private val RISKY = Regex("\\.(apk|apks|xapk|exe|msi|bat|cmd|com|scr|ps1|vbs|js|jse|wsf|hta|lnk|reg|jar|deb|rpm|sh|run|appimage|iso|dll)$", RegexOption.IGNORE_CASE)
+        private val DNS = mapOf("quad9" to "https://dns.quad9.net/dns-query", "cloudflare" to "https://mozilla.cloudflare-dns.com/dns-query", "adguard" to "https://dns.adguard-dns.com/dns-query")
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var web: WebView
+    private lateinit var gecko: GeckoView
+    private lateinit var stage: FrameLayout
+    private val tabs = HashMap<Int, Tab>()
+    private val ids = AtomicInteger(1)
+    private val asks = HashMap<Int, (Boolean) -> Unit>()
+    private val loads = LinkedHashMap<String, Load>()
+    private var shown = 0
+    private var fullTab = 0
+    private var box = intArrayOf(0, 0, 0, 0)
+    private var family = false
+    private var fbBox = true
+    private var started = false
+    private var pending: String? = null
+    private var defaultAction: WebExtension.Action? = null
+    private var popup: Dialog? = null
+    private var permission: ((Boolean) -> Unit)? = null
+    private var files: ((List<Uri>) -> Unit)? = null
+
+    /* ───── okno ───── */
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        readLoads()
+        web = WebView(this); gecko = GeckoView(this); stage = FrameLayout(this)
+        val fill = ViewGroup.LayoutParams.MATCH_PARENT
+        stage.addView(gecko, FrameLayout.LayoutParams(1, 1)); stage.addView(web, FrameLayout.LayoutParams(fill, fill)); gecko.visibility = View.GONE
+        web.setBackgroundColor(Color.TRANSPARENT); web.overScrollMode = View.OVER_SCROLL_NEVER
+        web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowContentAccess = false; textZoom = 100; setSupportZoom(false) }
+        web.webViewClient = object : WebViewClient() { override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean = r.url.scheme != "file" }
+        web.webChromeClient = object : WebChromeClient() { override fun onConsoleMessage(m: ConsoleMessage): Boolean { if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.e(TAG, "okno: " + m.message()); return true } }
+        web.addJavascriptInterface(Native(), "PakerNative"); web.addJavascriptInterface(PakerFolder.Js(this), "PakerFolderAndroid")
+        val outer = FrameLayout(this); outer.addView(PakerEdge.wrap(this, stage), FrameLayout.LayoutParams(fill, fill))
+        outer.setOnApplyWindowInsetsListener { v, i ->
+            if (fullTab != 0) v.setPadding(0, 0, 0, 0)
+            else if (Build.VERSION.SDK_INT >= 30) { val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime()); v.setPadding(b.left, b.top, b.right, b.bottom) }
+            else if (Build.VERSION.SDK_INT >= 35) @Suppress("DEPRECATION") v.setPadding(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
+            i
+        }
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        setContentView(outer)
+        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { back() }
+        engine(); link(intent); web.loadUrl("file:///android_asset/ui/index.html")
+    }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); link(i) }
+    private fun link(i: Intent?) {
+        val u = when (i?.action) { Intent.ACTION_VIEW -> i.dataString; Intent.ACTION_WEB_SEARCH -> i.getStringExtra("query"); Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)?.let { t -> Regex("https?://\\S+").find(t)?.value ?: t }; else -> null } ?: return
+        if (i?.flags?.and(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || u.length > 8000) return
+        if (started) event("intent", json("url" to u)) else pending = u
+    }
+    @Deprecated("Deprecated in Java") @SuppressLint("MissingSuperCall") override fun onBackPressed() { back() }
+    private fun back() { val f = tabs[fullTab]; if (f != null) f.session.exitFullScreen() else event("back") }
+    override fun onPause() { event("pause"); super.onPause() }
+    override fun onDestroy() { popup?.dismiss(); gecko.releaseSession(); tabs.values.forEach { it.session.close() }; tabs.clear(); web.destroy(); super.onDestroy() }
+
+    private fun json(vararg p: Pair<String, Any?>) = JSONObject().apply { p.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) } }
+    private fun event(name: String, d: JSONObject = JSONObject()) = main.post { if (!isDestroyed) web.evaluateJavascript("window.PakerEvent&&PakerEvent(${JSONObject.quote(name)},$d)", null) }
+    private fun tell(n: Int, vararg p: Pair<String, Any?>) = event("tab", json("n" to n, *p))
+    private fun ask(d: JSONObject, f: (Boolean) -> Unit) { val id = ids.getAndIncrement(); asks[id] = f; event("ask", d.put("id", id)) }
+
+    private fun place() {
+        val t = tabs[shown]; val full = fullTab != 0 && fullTab == shown
+        if (t == null) { gecko.visibility = View.GONE; return }
+        if (gecko.session !== t.session) { val old = tabs.values.find { it.session === gecko.session }; gecko.releaseSession(); old?.session?.setActive(false); gecko.setSession(t.session); t.session.setActive(true); runtime?.webExtensionController?.let { c -> old?.let { c.setTabActive(it.session, false) }; c.setTabActive(t.session, true) } }
+        gecko.layoutParams = if (full) FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) else FrameLayout.LayoutParams(maxOf(1, box[2]), maxOf(1, box[3])).apply { leftMargin = box[0]; topMargin = box[1] }
+        gecko.visibility = View.VISIBLE; if (full) gecko.bringToFront()
+    }
+    private fun fullScreen(n: Int, on: Boolean) {
+        fullTab = if (on) n else 0; event("full", json("on" to on))
+        if (Build.VERSION.SDK_INT >= 30) window.insetsController?.let { if (on) { it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; it.hide(WindowInsets.Type.systemBars()) } else it.show(WindowInsets.Type.systemBars()) }
+        else @Suppress("DEPRECATION") { window.decorView.systemUiVisibility = if (on) View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY else 0 }
+        window.decorView.requestApplyInsets(); place()
+    }
+
+    /* ───── silnik ───── */
+    private fun engine() {
+        val r = runtime ?: GeckoRuntime.create(applicationContext, GeckoRuntimeSettings.Builder()
+            .remoteDebuggingEnabled(false).aboutConfigEnabled(false).consoleOutput(false).globalPrivacyControlEnabled(true).loginAutofillEnabled(true).webManifest(false)
+            .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM)
+            .contentBlocking(ContentBlocking.Settings.Builder().antiTracking(ContentBlocking.AntiTracking.DEFAULT).cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS).cookieBehaviorPrivateMode(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS).queryParameterStrippingEnabled(true).queryParameterStrippingPrivateBrowsingEnabled(true).queryParameterStrippingStripList("fbclid", "gclid", "dclid", "msclkid", "mc_eid", "igshid", "yclid", "twclid", "ttclid", "wbraid", "gbraid", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content").build())
+            .build()).also { runtime = it }
+        val c = r.webExtensionController
+        c.ensureBuiltIn("resource://android/assets/ublock/", "uBlock0@raymondhill.net").accept({ e -> if (e != null) { ublock = e; c.setAllowedInPrivateBrowsing(e, true); e.setActionDelegate(actions(0)); tabs.values.forEach { t -> t.session.webExtensionController.setActionDelegate(e, actions(t.n)) }; Log.i(TAG, "uBlock " + e.metaData.version) } }, { Log.e(TAG, "uBlock", it) })
+        c.ensureBuiltIn("resource://android/assets/straznik/", "straznik@pakersoft.com").accept({ e -> if (e != null) { guard = e; c.setAllowedInPrivateBrowsing(e, true); e.setMessageDelegate(messages, "paker"); Log.i(TAG, "strażnik " + e.metaData.version) } }, { Log.e(TAG, "strażnik", it) })
+    }
+    private val messages = object : WebExtension.MessageDelegate {
+        override fun onConnect(p: WebExtension.Port) { port = p; p.setDelegate(object : WebExtension.PortDelegate { override fun onPortMessage(m: Any, p: WebExtension.Port) { (m as? JSONObject)?.let { if (it.optString("type") != "parent") Log.i(TAG, "strażnik: $it"); event("ext", it) } }
+            override fun onDisconnect(p: WebExtension.Port) { if (port === p) port = null } }) }
+    }
+    private fun actions(n: Int) = object : WebExtension.ActionDelegate {
+        override fun onBrowserAction(e: WebExtension, s: GeckoSession?, a: WebExtension.Action) { if (s == null) { defaultAction = a; return }; val t = tabs[n] ?: return; t.action = a; tell(n, "blocked" to count(a.badgeText)) }
+        override fun onTogglePopup(e: WebExtension, a: WebExtension.Action): GeckoResult<GeckoSession>? = popup()
+        override fun onOpenPopup(e: WebExtension, a: WebExtension.Action): GeckoResult<GeckoSession>? = popup()
+    }
+    private fun count(s: String?): Int { val t = s.orEmpty().trim(); val x = Regex("[\\d.]+").find(t)?.value?.toDoubleOrNull() ?: return 0; return (x * if (t.endsWith("k", true)) 1000 else 1).toInt() }
+    private fun popup(): GeckoResult<GeckoSession> { // okienko uBlock Origin: duży wyłącznik działa tylko dla tej strony
+        popup?.dismiss(); val s = GeckoSession(); val v = GeckoView(this); val d = Dialog(this); val dp = resources.displayMetrics.density
+        s.contentDelegate = object : GeckoSession.ContentDelegate { override fun onCloseRequest(session: GeckoSession) { d.dismiss() } }
+        s.open(runtime!!); v.setSession(s); d.setContentView(v, ViewGroup.LayoutParams((330 * dp).toInt(), (440 * dp).toInt())); d.setOnDismissListener { v.releaseSession(); s.close(); popup = null; tabs[shown]?.session?.setActive(true) }; d.show(); popup = d; return GeckoResult.fromValue(s)
+    }
+    private fun settingsFor(priv: Boolean, ctx: String) = GeckoSessionSettings.Builder().usePrivateMode(priv).apply { if (ctx == "facebook") contextId("facebook") }.useTrackingProtection(true).suspendMediaWhenInactive(false).build()
+    private fun attach(n: Int, s: GeckoSession, ctx: String, priv: Boolean): Tab {
+        val t = Tab(n, s, ctx, priv); tabs[n] = t; ublock?.let { s.webExtensionController.setActionDelegate(it, actions(n)) }
+        s.promptDelegate = Prompts(this) { mimes, many, done -> pick(mimes, many, done) }
+        s.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String?) { tell(n, "title" to title.orEmpty()) }
+            override fun onCloseRequest(session: GeckoSession) { event("closed", json("n" to n)) }
+            override fun onFullScreen(session: GeckoSession, on: Boolean) { fullScreen(n, on) }
+            override fun onContextMenu(session: GeckoSession, x: Int, y: Int, e: GeckoSession.ContentDelegate.ContextElement) { val img = if (e.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE) e.srcUri else null; if (e.linkUri != null || img != null) event("menu", json("n" to n, "link" to e.linkUri, "img" to img)) }
+            override fun onExternalResponse(session: GeckoSession, r: WebResponse) { download(r, priv); if (t.url.isEmpty()) event("closed", json("n" to n)) }
+            override fun onCrash(session: GeckoSession) { gone(n) }
+            override fun onKill(session: GeckoSession) { gone(n) }
+        }
+        s.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) { tell(n, "loading" to true, "start" to true) }
+            override fun onPageStop(session: GeckoSession, ok: Boolean) { tell(n, "loading" to false); Log.i(TAG, "strona gotowa: $ok ${t.url.take(120)}") }
+        }
+        s.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onLocationChange(session: GeckoSession, url: String?, p: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, gesture: Boolean) { t.url = if (url == "about:blank") "" else url.orEmpty(); tell(n, "url" to url.orEmpty()) }
+            override fun onCanGoBack(session: GeckoSession, can: Boolean) { tell(n, "back" to can) }
+            override fun onCanGoForward(session: GeckoSession, can: Boolean) { tell(n, "forward" to can) }
+            override fun onLoadRequest(session: GeckoSession, q: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                val u = Uri.parse(q.uri); val scheme = u.scheme.orEmpty().lowercase()
+                if (scheme in setOf("http", "https")) { if (q.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW && !t.kept && fbBox && META.containsMatchIn(u.host.orEmpty()) != (ctx == "facebook")) { event("hop", json("n" to n, "url" to q.uri)); return GeckoResult.deny() }; return GeckoResult.allow() }
+                if (scheme in setOf("about", "blob", "data", "moz-extension", "javascript", "view-source", "resource", "wss", "ws")) return GeckoResult.allow()
+                external(q.uri, session, q.hasUserGesture); return GeckoResult.deny()
+            }
+            override fun onNewSession(session: GeckoSession, url: String): GeckoResult<GeckoSession>? {
+                val meta = fbBox && META.containsMatchIn(Uri.parse(url).host.orEmpty()); if (ctx == "facebook" && !meta && url.startsWith("http")) { event("link", json("n" to n, "url" to url)); return null }
+                val k = ids.getAndIncrement(); val x = GeckoSession(settingsFor(priv, ctx)); attach(k, x, ctx, priv).kept = meta && ctx != "facebook"; event("opened", json("parent" to n, "n" to k, "url" to url, "ctx" to ctx, "kept" to (meta && ctx != "facebook"))); return GeckoResult.fromValue(x)
+            }
+            override fun onLoadError(session: GeckoSession, url: String?, e: WebRequestError): GeckoResult<String>? { tell(n, "error" to json("kind" to if (e.category == WebRequestError.ERROR_CATEGORY_SECURITY) "cert" else "load", "code" to e.code.toString(), "url" to url.orEmpty())); return null }
+        }
+        s.permissionDelegate = object : GeckoSession.PermissionDelegate {
+            override fun onAndroidPermissionsRequest(session: GeckoSession, p: Array<out String>?, cb: GeckoSession.PermissionDelegate.Callback) { grant(p.orEmpty().toList()) { if (it) cb.grant() else cb.reject() } }
+            override fun onContentPermissionRequest(session: GeckoSession, p: GeckoSession.PermissionDelegate.ContentPermission): GeckoResult<Int>? {
+                val yes = GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW; val no = GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                val what = when (p.permission) { GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> "lokalizacja"; GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE, GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE, GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> return GeckoResult.fromValue(yes); else -> return GeckoResult.fromValue(no) }
+                val r = GeckoResult<Int>(); ask(json("perm" to origin(p.uri), "what" to JSONArray(listOf(what)), "yes" to "Zezwól", "no" to "Blokuj", "priv" to priv)) { r.complete(if (it) yes else no) }; return r
+            }
+            override fun onMediaPermissionRequest(session: GeckoSession, uri: String, v: Array<out GeckoSession.PermissionDelegate.MediaSource>?, a: Array<out GeckoSession.PermissionDelegate.MediaSource>?, cb: GeckoSession.PermissionDelegate.MediaCallback) {
+                val what = ArrayList<String>(); val need = ArrayList<String>(); if (!v.isNullOrEmpty()) { what.add("kamera"); need.add(Manifest.permission.CAMERA) }; if (!a.isNullOrEmpty()) { what.add("mikrofon"); need.add(Manifest.permission.RECORD_AUDIO) }
+                ask(json("perm" to origin(uri), "what" to JSONArray(what), "yes" to "Zezwól", "no" to "Blokuj", "priv" to priv)) { ok -> if (!ok) cb.reject() else grant(need) { g -> if (g) cb.grant(v?.firstOrNull(), a?.firstOrNull()) else cb.reject() } }
+            }
+        }
+        return t
+    }
+    private fun gone(n: Int) { tabs.remove(n)?.let { if (gecko.session === it.session) gecko.releaseSession(); try { it.session.close() } catch (e: Exception) { /* już zamknięta */ } }; if (fullTab == n) fullScreen(n, false); event("gone", json("n" to n)) }
+    private fun origin(u: String): String { val x = Uri.parse(u); return x.scheme + "://" + x.host + if (x.port > 0) ":" + x.port else "" }
+
+    /** Strona prosi o inny program: pytamy i nigdy nie otwieramy wskazanego przez nią okna wprost. */
+    private fun external(uri: String, s: GeckoSession, gesture: Boolean) {
+        if (Regex("^(file|content|chrome|android-app|javascript):", RegexOption.IGNORE_CASE).containsMatchIn(uri)) return
+        val i = try { if (uri.startsWith("intent:", true)) Intent.parseUri(uri, Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, Uri.parse(uri)) } catch (e: Exception) { return }
+        val back = i.getStringExtra("browser_fallback_url")?.takeIf { it.startsWith("https://") || it.startsWith("http://") }; if (!gesture) { if (back != null) s.loadUri(back); return }
+        val clean = Intent(Intent.ACTION_VIEW, i.data ?: return).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); i.`package`?.let { if (it != packageName) clean.setPackage(it) }
+        ask(json("key" to "Strona chce otworzyć inny program: {n}", "n" to (i.`package` ?: i.data?.scheme.orEmpty()), "yes" to "Otwórz", "no" to "Anuluj")) { if (it) try { startActivity(clean) } catch (e: Exception) { if (back != null) s.loadUri(back) } }
+    }
+
+    /* ───── zgody i pliki ───── */
+    private fun grant(p: List<String>, f: (Boolean) -> Unit) { val need = p.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }; if (need.isEmpty()) return f(true); permission?.invoke(false); permission = f; requestPermissions(need.toTypedArray(), 7) }
+    override fun onRequestPermissionsResult(q: Int, p: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(q, p, r); val f = permission; permission = null; f?.invoke(r.isNotEmpty() && r.any { it == PackageManager.PERMISSION_GRANTED }) }
+    private fun pick(mimes: List<String>, many: Boolean, done: (List<Uri>) -> Unit) {
+        files?.invoke(emptyList()); files = done; val m = mimes.map { if (it.startsWith(".")) MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.drop(1).lowercase()) ?: "*/*" else it }.filter { it.contains('/') }.distinct()
+        val i = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(m.singleOrNull() ?: "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many); if (m.size > 1) i.putExtra(Intent.EXTRA_MIME_TYPES, m.toTypedArray())
+        @Suppress("DEPRECATION") try { startActivityForResult(i, 8) } catch (e: ActivityNotFoundException) { files = null; done(emptyList()) }
+    }
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(q: Int, r: Int, d: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(q, r, d); if (q != 8) return; val f = files ?: return; files = null; val c = d?.clipData; val l = if (r != RESULT_OK) emptyList() else if (c != null) (0 until c.itemCount).map { c.getItemAt(it).uri } else listOfNotNull(d?.data)
+        Thread { // silnik czyta tylko zwykłe pliki, więc dostaje kopię
+            val dir = File(cacheDir, "wysylanie/" + System.currentTimeMillis()); dir.mkdirs(); val out = l.mapNotNull { u -> try { val name = contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "plik"; val x = File(dir, name.replace(Regex("[/\\\\\\u0000]"), "_")); contentResolver.openInputStream(u)!!.use { a -> x.outputStream().use { b -> a.copyTo(b) } }; Uri.fromFile(x) } catch (e: Exception) { null } }; main.post { f(out) }
+        }.start()
+    }
+
+    /* ───── pobieranie ───── */
+    private val loadsFile get() = File(filesDir, "pobrane.json")
+    private fun readLoads() { File(cacheDir, "wysylanie").deleteRecursively(); try { val a = JSONArray(loadsFile.readText()); for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (o.optString("state") == "progress") o.put("state", "failed"); loads[o.getString("id")] = Load(o) } } catch (e: Exception) { /* pierwszy raz */ } }
+    private fun tellLoads() { val a = JSONArray(); val k = JSONArray(); synchronized(loads) { while (loads.size > 200) loads.remove(loads.keys.first()); loads.values.reversed().forEach { a.put(it.o) }; loads.values.filter { !it.o.optBoolean("priv") }.forEach { k.put(it.o) } }; val s = k.toString(); event("dl", json("list" to JSONArray(a.toString()))); Thread { try { synchronized(loadsFile.path.intern()) { loadsFile.writeText(s) } } catch (e: Exception) { /* brak miejsca */ } }.start() }
+    private fun download(r: WebResponse, priv: Boolean) {
+        val h = r.headers.entries.associate { it.key.lowercase() to it.value }; val body = r.body ?: return; val mime = h["content-type"]?.substringBefore(';')?.trim()?.ifEmpty { null } ?: "application/octet-stream"
+        val name = URLUtil.guessFileName(r.uri, h["content-disposition"], mime).replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f\\u202a-\\u202e\\u2066-\\u2069]"), "_").takeLast(150); save(name, mime, body, h["content-length"]?.toLongOrNull() ?: 0L, Uri.parse(r.uri).host.orEmpty(), priv)
+    }
+    private fun save(name: String, mime: String, body: InputStream, size: Long, host: String, priv: Boolean) {
+        val risky = RISKY.containsMatchIn(name); if (family && risky) { Thread { try { body.close() } catch (e: Exception) { /* zerwane */ } }.start(); event("toast", json("key" to "Wyłączone w trybie rodzinnym")); return }
+        val o = json("id" to "d" + System.currentTimeMillis() + ids.getAndIncrement(), "name" to name, "state" to "progress", "got" to 0, "size" to size, "at" to System.currentTimeMillis(), "host" to host, "risky" to risky, "mime" to mime, "priv" to priv); val l = Load(o); synchronized(loads) { loads[o.getString("id")] = l }
+        event("toast", json("key" to "Pobieranie: {n}", "n" to name)); tellLoads()
+        Thread {
+            var u: Uri? = null; var got = 0L; var last = 0L
+            val copy: (java.io.OutputStream) -> Unit = { out -> body.use { b -> val buf = ByteArray(65536); while (true) { if (l.cancel) error("anulowane"); val k = b.read(buf); if (k < 0) break; out.write(buf, 0, k); got += k; if (System.currentTimeMillis() - last > 500) { last = System.currentTimeMillis(); synchronized(loads) { o.put("got", got) }; tellLoads() } } }; if (size > 0 && got < size && !name.endsWith(".gz")) error("niepełny plik") }
+            try { u = PakerFolder.save(this, name, mime, copy); if (u == null && got == 0L && Build.VERSION.SDK_INT < 29) { val f = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name); f.outputStream().use(copy); u = Uri.fromFile(f) } } catch (e: Exception) { Log.w(TAG, "pobieranie: " + e.message) }
+            synchronized(loads) { o.put("got", got).put("state", if (u != null) "done" else "failed").put("uri", u?.toString().orEmpty()); if (size <= 0) o.put("size", got) }
+            tellLoads(); event("toast", json("key" to if (u != null) "Zapisano: {n}" else "Przerwane", "n" to name)); Log.i(TAG, "pobrano: " + (u != null) + " " + name)
+        }.start()
+    }
+
+    /* ───── polecenia okna programu ───── */
+    private fun crypt(pass: String, salt: ByteArray) = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(pass.toCharArray(), salt, 210000, 256)).encoded
+    inner class Native {
+        private fun ui(f: () -> Unit) { main.post { if (!isDestroyed) try { f() } catch (e: Exception) { Log.e(TAG, "polecenie", e) } } }
+        private fun file(n: String) = File(filesDir, n.replace(Regex("[^a-z]"), "") + ".json")
+        @JavascriptInterface fun load(n: String): String = try { file(n).readText() } catch (e: Exception) { "" }
+        @JavascriptInterface fun save(n: String, s: String) { try { val t = File(filesDir, "$n.tmp"); t.writeText(s); t.renameTo(file(n)) } catch (e: Exception) { Log.w(TAG, "zapis $n") } }
+        @JavascriptInterface fun info(): String = json("version" to packageManager.getPackageInfo(packageName, 0).versionName).toString()
+        @JavascriptInterface fun started() { ui { started = true; tellLoads(); pending?.let { event("intent", json("url" to it)) }; pending = null } }
+        @JavascriptInterface fun create(priv: Boolean, ctx: String): Int { val n = ids.getAndIncrement(); ui { val s = GeckoSession(settingsFor(priv, ctx)); attach(n, s, ctx, priv); s.open(runtime!!) }; return n }
+        @JavascriptInterface fun kill(n: Int) { ui { val t = tabs.remove(n) ?: return@ui; if (fullTab == n) fullScreen(n, false); if (gecko.session === t.session) { gecko.releaseSession(); gecko.visibility = View.GONE }; t.session.close() } }
+        @JavascriptInterface fun show(n: Int) { ui { shown = n; place() } }
+        @JavascriptInterface fun open(n: Int, u: String) { ui { tabs[n]?.session?.loadUri(u) } }
+        @JavascriptInterface fun act(n: Int, a: String) { ui { val t = tabs[n] ?: return@ui; val s = t.session; when (a) { "back" -> s.goBack(); "forward" -> s.goForward(); "reload" -> s.reload(); "stop" -> s.stop(); "print" -> s.printPageContent(); "sync" -> tell(n, "url" to t.url)
+            "desktop", "mobile" -> { s.settings.userAgentMode = if (a == "desktop") GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE; s.settings.viewportMode = if (a == "desktop") GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE; s.reload() }
+            "pdf" -> s.saveAsPdf().accept({ b -> if (b != null) save((Uri.parse(t.url).host ?: "strona") + ".pdf", "application/pdf", b, 0, Uri.parse(t.url).host.orEmpty(), t.priv) }, { Log.w(TAG, "pdf") }) } } }
+        @JavascriptInterface fun find(n: Int, q: String, back: Boolean) { ui { val f = tabs[n]?.session?.finder ?: return@ui; if (q.isEmpty()) f.clear() else { f.displayFlags = GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL; f.find(q, if (back) GeckoSession.FINDER_FIND_BACKWARDS else GeckoSession.FINDER_FIND_FORWARD).accept { r -> if (r != null) event("found", json("n" to r.current, "all" to r.total)) } } } }
+        @JavascriptInterface fun over(on: Boolean) { ui { if (on) web.bringToFront() else if (shown != 0) gecko.bringToFront() else web.bringToFront() } }
+        @JavascriptInterface fun rect(x: Double, y: Double, w: Double, h: Double) { val d = resources.displayMetrics.density; ui { box = intArrayOf(Math.round(x * d).toInt(), Math.round(y * d).toInt(), Math.round(w * d).toInt(), Math.round(h * d).toInt()); place() } }
+        @JavascriptInterface fun shield(n: Int) { ui { val t = tabs[n] ?: return@ui; val a = t.action?.let { x -> defaultAction?.let { x.withDefault(it) } ?: x } ?: defaultAction ?: return@ui; a.click() } }
+        @JavascriptInterface fun settings(s: String) { val o = JSONObject(s); ui { family = o.optBoolean("family"); fbBox = o.optBoolean("fbBox", true); val r = runtime!!
+            r.settings.contentBlocking.setCookieBehavior(if (o.optBoolean("cookies3", true)) ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS else ContentBlocking.CookieBehavior.ACCEPT_ALL)
+            val d = DNS[o.optString("dns")]; if (d != null) { r.settings.setTrustedRecursiveResolverUri(d); r.settings.setTrustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_FIRST) } else r.settings.setTrustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_DISABLED)
+            val on = o.optBoolean("adblock", true); ublock?.let { e -> if (e.metaData.enabled != on) (if (on) r.webExtensionController.enable(e, WebExtensionController.EnableSource.USER) else r.webExtensionController.disable(e, WebExtensionController.EnableSource.USER)).accept { x -> if (x != null) { ublock = x; x.setActionDelegate(actions(0)); tabs.values.forEach { t -> t.session.webExtensionController.setActionDelegate(x, actions(t.n)) }; tabs[shown]?.session?.reload() } } } } }
+        @JavascriptInterface fun ext(s: String) { ui { port?.postMessage(JSONObject(s)) } }
+        @JavascriptInterface fun answer(id: Int, s: String) { ui { asks.remove(id)?.invoke(s == "true") } }
+        @JavascriptInterface fun clear() { ui { runtime!!.storageController.clearData(StorageController.ClearFlags.ALL); runtime!!.storageController.clearDataForSessionContext("facebook") } }
+        @JavascriptInterface fun copy(s: String) { ui { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", s)) } }
+        @JavascriptInterface fun share(u: String) { ui { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), null)) } }
+        @JavascriptInterface fun setDefault() { ui { @Suppress("DEPRECATION") try { val m = if (Build.VERSION.SDK_INT >= 29) getSystemService(RoleManager::class.java) else null; if (Build.VERSION.SDK_INT >= 29 && m != null && m.isRoleAvailable(RoleManager.ROLE_BROWSER) && !m.isRoleHeld(RoleManager.ROLE_BROWSER)) startActivityForResult(m.createRequestRoleIntent(RoleManager.ROLE_BROWSER), 9) else startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } catch (e: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) } } }
+        @JavascriptInterface fun download(a: String, id: String) { ui { val l = synchronized(loads) { loads[id] } ?: return@ui; when (a) { "cancel" -> l.cancel = true; "remove" -> { synchronized(loads) { loads.remove(id) }; tellLoads() }
+            "open" -> { val u = Uri.parse(l.o.optString("uri")); if (u.scheme == "content") try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, l.o.optString("mime")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) } else startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+            "folder" -> startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) } } }
+        @JavascriptInterface fun image(n: Int, u: String) { ui { tabs[n]?.let { t -> org.mozilla.geckoview.GeckoWebExecutor(runtime!!).fetch(org.mozilla.geckoview.WebRequest.Builder(u).referrer(t.url).build()).accept({ r -> if (r != null) download(r, t.priv) }, { event("toast", json("key" to "Przerwane")) }) } } }
+        @JavascriptInterface fun leave() { ui { moveTaskToBack(true) } }
+        @JavascriptInterface fun seal(pass: String): String { val s = ByteArray(16).also { SecureRandom().nextBytes(it) }; return json("salt" to Base64.encodeToString(s, Base64.NO_WRAP), "hash" to Base64.encodeToString(crypt(pass, s), Base64.NO_WRAP)).toString() }
+        @JavascriptInterface fun opens(j: String, pass: String): Boolean = try { val o = JSONObject(j); MessageDigest.isEqual(Base64.decode(o.getString("hash"), 0), crypt(pass, Base64.decode(o.getString("salt"), 0))) } catch (e: Exception) { false }
+    }
+}

@@ -7,3 +7,6 @@ desktop/native/shield.node
 desktop/lib/filters/
 desktop/installer/uninstall-files.nsh
 desktop/installer/*.exe
+android/app/src/main/assets/
+android/**/build/
+android/.gradle/
