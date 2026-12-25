@@ -1,5 +1,14 @@
-Nowe „Jak to działa” w menu i na stronie startowej: krótkie instrukcje do obejrzenia lub przeczytania, na prawdziwych ekranach przeglądarki, w 14 językach. Pokazują pierwsze ustawienia, blokadę reklam, ostrzeżenia o podejrzanych stronach, hasła, okno prywatne i tryb rodzinny.
+Menedżer haseł także na telefonie.
 
-New “How it works” in the menu and on the start page: short guides to watch or read, made with the browser’s real screens, in 14 languages.
+- proponuje zapisanie hasła po zalogowaniu i wypełnia je po dotknięciu klucza w pasku adresu
+- podaje hasło tylko właściwej stronie, więc podrobiona strona go nie dostanie
+- wymyśla silne hasła i sprawdza, które są słabe, powtórzone lub wyciekły
+- hasła są zaszyfrowane hasłem głównym; można je odblokowywać odciskiem palca lub twarzą (Android 10 i nowszy)
+- blokuje się po zgaszeniu ekranu i po 15 minutach bez użycia
+- import i eksport pliku CSV, także do przeniesienia haseł z komputera
+
+Hasła z komputera i telefonu nie łączą się same. Zapomnianego hasła głównego nie da się odzyskać.
+
+The password manager is now on Android too: encrypted with your main password, fingerprint unlock, fills only on the right site, CSV import and export.
 
 Uwagi / feedback: pakersoft@gmail.com

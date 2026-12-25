@@ -6,3 +6,5 @@
 .android #find input{flex:1;width:auto;min-width:0}.android .sw{min-height:42px}.android #paker-set .ps-box{max-height:calc(100vh - 20px);overflow:auto}
 @media (max-width:600px){.android #fwd,.android #rel,.android #dl{display:none}}
 @media (max-height:480px){.android header{height:40px}.android #tabs{height:34px;padding-top:0}.android #bar{height:44px}.android .ic{height:36px}.android #addr{height:36px}}
+.android .row.pw{flex-wrap:wrap;justify-content:flex-end}.android .row.pw .m{flex:1 1 calc(100% - 60px)}.android .lh .btns .btn{flex:1 1 auto}
+@media (max-width:420px){.android #addr:has(#key:not([hidden])) #star{display:none}}
