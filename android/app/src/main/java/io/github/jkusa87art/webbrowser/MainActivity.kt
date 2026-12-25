@@ -296,7 +296,7 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun finish(id: Int, value: Any?) = event("done", json("id" to id, "value" to value))
+    private fun finish(id: Int, value: Any?) { event("done", json("id" to id, "value" to value)) }
     private fun InputStream.readNBytes2(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(65536); while (true) { val k = read(b); if (k < 0) break; o.write(b, 0, k); if (o.size() > max) error("za duży") }; return o.toByteArray() }
 
     /* ───── polecenia okna programu ───── */
