@@ -46,7 +46,7 @@ sed 's/kulka3/kulka4/;s/K2/K3/' /tmp/www/kulka2.html > /tmp/www/kulka3.html; ech
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 1; done; }
 adb shell am force-stop $pkg; adb logcat -c; adb shell am start -W -n $pkg/.MainActivity --ez tv true >/dev/null; want 'start na telewizorze' 'type":"ready' 30; sleep 3; shot kulka-start
 # klawiatura z literami: OK z pilota naprawdę wpisuje (klawiatura systemowa go nie zabiera)
-tapt 'Szukaj albo wpisz adres'; sleep 2; shot litery-otwarte; key 23 22 23 20 23; sleep 1; shot litery; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; if adb shell cat /sdcard/u.xml | grep -qE '"abi"'; then echo '✓ litery z pilota wpisane'; else echo '✗ litery z pilota'; adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"' | head -20 | tr '\n' ' '; fail=1; fi; key 4 4
+tapt 'http://localhost:8099/dluga.html'; sleep 2; shot litery-otwarte; key 23 22 23 20 23; sleep 1; shot litery; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; if adb shell cat /sdcard/u.xml | grep -q 'dluga.htmlabi'; then echo '✓ litery z pilota wpisane'; else echo '✗ litery z pilota'; adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"' | head -20 | tr '\n' ' '; fail=1; fi; key 4 4
 go http://localhost:8099/kulka.html; want 'strona dla kulki' 'gotowa: true http://localhost:8099/kulka.html' 20; sleep 3
 key 22 20; shot kulka-strona; key 23; want 'OK klika w odnośnik' 'gotowa: true http://localhost:8099/kulka2' 10; sleep 2
 key 167; want 'kanał w dół przewija' 'gotowa: true http://localhost:8099/kulka3' 10; sleep 2
