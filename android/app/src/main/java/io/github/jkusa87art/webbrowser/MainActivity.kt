@@ -98,6 +98,7 @@ class MainActivity : Activity() {
     private var defaultAction: WebExtension.Action? = null
     private var popup: Dialog? = null
     private var over = false
+    private var typing = false
     private lateinit var vault: Vault
     private class Frame(val f: Int, val n: Int, val url: String, val port: WebExtension.Port)
     private val frames = HashMap<Int, Frame>()
@@ -117,7 +118,7 @@ class MainActivity : Activity() {
         val fill = ViewGroup.LayoutParams.MATCH_PARENT
         stage.addView(gecko, FrameLayout.LayoutParams(1, 1)); stage.addView(web, FrameLayout.LayoutParams(fill, fill)); gecko.visibility = View.GONE
         web.setBackgroundColor(Color.TRANSPARENT); web.overScrollMode = View.OVER_SCROLL_NEVER
-        web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowContentAccess = false; textZoom = 100; setSupportZoom(false) }
+        web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowContentAccess = false; textZoom = 100; setNeedInitialFocus(false) /* bez tego WebView po użyciu pilota przeskakuje na pierwszy element i czyści pasek adresu */; setSupportZoom(false) }
         web.webViewClient = object : WebViewClient() { override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean = r.url.scheme != "file" }
         web.webChromeClient = object : WebChromeClient() { override fun onConsoleMessage(m: ConsoleMessage): Boolean { if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.e(TAG, "okno: " + m.message()); return true } }
         web.addJavascriptInterface(Native(), "PakerNative"); web.addJavascriptInterface(PakerFolder.Js(this), "PakerFolderAndroid")
@@ -141,7 +142,7 @@ class MainActivity : Activity() {
     /** Przycisk Menu na pilocie otwiera menu programu. */
     override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
         if (tv && e.keyCode == android.view.KeyEvent.KEYCODE_MENU && fullTab == 0) { if (e.action == android.view.KeyEvent.ACTION_DOWN) event("bar"); return true }
-        if (tv && cursor.key(e)) return true
+        if (tv && !typing && cursor.key(e)) return true
         return super.dispatchKeyEvent(e)
     }
 
@@ -246,7 +247,7 @@ class MainActivity : Activity() {
                 val meta = fbBox && META.containsMatchIn(Uri.parse(url).host.orEmpty()); if (ctx == "facebook" && !meta && url.startsWith("http")) { event("link", json("n" to n, "url" to url)); return null }
                 val k = ids.getAndIncrement(); val x = GeckoSession(settingsFor(priv, ctx)); attach(k, x, ctx, priv).kept = meta && ctx != "facebook"; event("opened", json("parent" to n, "n" to k, "url" to url, "ctx" to ctx, "kept" to (meta && ctx != "facebook"))); return GeckoResult.fromValue(x)
             }
-            override fun onLoadError(session: GeckoSession, url: String?, e: WebRequestError): GeckoResult<String>? { tell(n, "error" to json("kind" to if (e.category == WebRequestError.ERROR_CATEGORY_SECURITY) "cert" else "load", "code" to e.code.toString(), "url" to url.orEmpty())); return null }
+            override fun onLoadError(session: GeckoSession, url: String?, e: WebRequestError): GeckoResult<String>? { tell(n, "error" to json("kind" to if (e.category == WebRequestError.ERROR_CATEGORY_SECURITY) "cert" else "load", "code" to e.code.toString() + issuer(e), "url" to url.orEmpty())); return null }
         }
         s.mediaSessionDelegate = object : MediaSession.Delegate {
             override fun onPlay(session: GeckoSession, m: MediaSession) { tell(n, "media" to true) }
@@ -269,6 +270,8 @@ class MainActivity : Activity() {
         return t
     }
     private fun gone(n: Int) { tabs.remove(n)?.let { it.state?.let { s -> naps[n] = Nap(s, it.desktop) }; if (gecko.session === it.session) gecko.releaseSession(); try { it.session.close() } catch (e: Exception) { /* już zamknięta */ } }; if (fullTab == n) fullScreen(n, false); event("gone", json("n" to n)) }
+    /** Kto wystawił odrzucony certyfikat i na jak długo: od razu widać, czy to zły zegar, filtr w sieci, czy sama strona. */
+    private fun issuer(e: WebRequestError): String = try { e.certificate?.let { c -> val n = c.issuerX500Principal.name; val d = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT); " · " + (Regex("(?:CN|O)=((?:\\\\.|[^,])+)").find(n)?.groupValues?.get(1) ?: n).take(80) + " · " + d.format(c.notBefore) + " – " + d.format(c.notAfter) }.orEmpty() } catch (x: Exception) { "" }
     private fun origin(u: String): String { val x = Uri.parse(u); return x.scheme + "://" + x.host + if (x.port > 0) ":" + x.port else "" }
 
     /** Strona prosi o inny program: pytamy i nigdy nie otwieramy wskazanego przez nią okna wprost. */
@@ -339,7 +342,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun save(n: String, s: String) { try { val t = File(filesDir, "$n.tmp"); t.writeText(s); t.renameTo(file(n)) } catch (e: Exception) { Log.w(TAG, "zapis $n") } }
         @JavascriptInterface fun info(): String = json("version" to packageManager.getPackageInfo(packageName, 0).versionName, "tv" to tv).toString()
         @JavascriptInterface fun focusPage() { ui { if (gecko.visibility == View.VISIBLE && popup == null) gecko.requestFocus() } }
-        @JavascriptInterface fun focusUi() { ui { web.requestFocus() } }
+        @JavascriptInterface fun focusUi() { ui { if (!web.hasFocus()) web.requestFocus() } }
+        /** Klawiatura z literami w oknie programu: strzałki i OK idą do niej, a kulka czeka. */
+        @JavascriptInterface fun keys(on: Boolean) { ui { typing = on; if (tv) cursor.rest = on; if (on && !web.hasFocus()) web.requestFocus() } }
         @JavascriptInterface fun started() { ui { started = true; tellLoads(); pending?.let { event("intent", json("url" to it)) }; pending = null } }
         @JavascriptInterface fun create(priv: Boolean, ctx: String): Int { val n = ids.getAndIncrement(); ui { val s = GeckoSession(settingsFor(priv, ctx)); attach(n, s, ctx, priv); s.open(runtime!!) }; return n }
         @JavascriptInterface fun memory(): String { val m = android.app.ActivityManager.MemoryInfo(); getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(m); return json("low" to m.lowMemory, "total" to m.totalMem).toString() }

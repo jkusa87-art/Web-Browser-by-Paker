@@ -29,6 +29,9 @@ class PakerCursor(private val act: Activity, private val center: () -> FloatArra
     /** Film na pełnym ekranie: kulka pokazuje się dopiero po strzałce w górę albo w dół, a boczne strzałki przewijają film. */
     var film = false; set(v) { if (field != v) { field = v; held.clear(); if (v) ball.visibility = View.GONE else wake() } }
 
+    /** Strzałki obsługuje teraz coś innego (np. klawiatura z literami): kulka znika i czeka. */
+    var rest = false; set(v) { if (field != v) { field = v; release(); if (v) ball.visibility = View.GONE else wake() } }
+
     private val ball = object : View(act) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG); private var fill: Shader? = null
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { fill = RadialGradient(w * .4f, h * .36f, w * .36f, intArrayOf(Color.rgb(255, 190, 120), Color.rgb(249, 115, 22), Color.rgb(214, 84, 8)), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP) }
@@ -49,7 +52,7 @@ class PakerCursor(private val act: Activity, private val center: () -> FloatArra
         x = x.coerceIn(0f, (root.width - 1f).coerceAtLeast(0f)); y = y.coerceIn(0f, (root.height - 1f).coerceAtLeast(0f))
         val at = IntArray(2); (ball.parent as? View)?.getLocationInWindow(at); ball.translationX = x - at[0] - ball.layoutParams.width / 2f; ball.translationY = y - at[1] - ball.layoutParams.height / 2f
     }
-    private fun wake() { seen = SystemClock.uptimeMillis(); ball.animate().cancel(); ball.alpha = 1f; ball.visibility = View.VISIBLE; ball.bringToFront(); ball.removeCallbacks(hide); ball.postDelayed(hide, if (film) 4000 else 7000) }
+    private fun wake() { if (rest) return; seen = SystemClock.uptimeMillis(); ball.animate().cancel(); ball.alpha = 1f; ball.visibility = View.VISIBLE; ball.bringToFront(); ball.removeCallbacks(hide); ball.postDelayed(hide, if (film) 4000 else 7000) }
     private fun release() { held.clear(); if (down != 0L) touch(MotionEvent.ACTION_CANCEL) }
 
     fun key(e: KeyEvent): Boolean {

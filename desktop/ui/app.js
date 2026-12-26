@@ -14,8 +14,8 @@ const pic = (src, alt = 'globe') => { if (!src) return svg(alt); const i = el('i
 
 /* ───── nakładki: gdy coś jest otwarte nad stroną, interfejs wychodzi przed kartę ───── */
 let wasOver = false;
-function over() { const on = !!document.getElementById('paker-set') || ['sugg', 'pop', 'ask'].some((x) => !$(x).hidden); if (on !== wasOver) { wasOver = on; app.call('over', on); if (!on && document.activeElement !== $('url')) app.call('page'); } }
-new MutationObserver(over).observe(document.body, { childList: true }); for (const x of ['sugg', 'pop', 'ask']) new MutationObserver(over).observe($(x), { attributes: true, attributeFilter: ['hidden'] });
+function over() { const on = !!document.getElementById('paker-set') || ['sugg', 'pop', 'ask'].some((x) => !$(x).hidden) || !!(window.PakerKlawiatura && window.PakerKlawiatura.active); if (on !== wasOver) { wasOver = on; app.call('over', on); if (!on && document.activeElement !== $('url')) app.call('page'); } }
+window.overlays = over; new MutationObserver(over).observe(document.body, { childList: true }); for (const x of ['sugg', 'pop', 'ask']) new MutationObserver(over).observe($(x), { attributes: true, attributeFilter: ['hidden'] });
 function rect() { const r = $('view').getBoundingClientRect(); app.call('rect', { x: r.x, y: r.y, width: r.width, height: r.height }); }
 new ResizeObserver(rect).observe($('view')); addEventListener('resize', rect);
 let popFor = null; function closePop() { $('pop').hidden = true; popFor = null; }

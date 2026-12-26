@@ -1,5 +1,5 @@
-## 0.20.0
+## 0.20.1
 
-Komunikat „Pobrano” po każdym pobraniu z przyciskami Otwórz i Pokaż w folderze, czyszczenie listy pobranych oraz import zakładek, historii i haseł z innych przeglądarek.
+Telewizor: górny pasek adresu nie traci już wpisywanego tekstu, a litery wpisuje się na klawiaturze od a do z, wygodnej z pilota. Ostrzeżenie o nieprawidłowym certyfikacie pokazuje, kto go wystawił i do kiedy jest ważny.
 
-A “Downloaded” message after every download with Open and Show in folder buttons, clearing the download list, and import of bookmarks, history and passwords from other browsers.
+TV: the address bar no longer loses what you type, and letters are entered on an a to z keyboard made for the remote. The invalid certificate warning now shows who issued it and its dates.
