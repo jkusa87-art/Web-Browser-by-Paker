@@ -65,7 +65,7 @@ svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-wi
 .home.hp{gap:10px}.home.hp .logo{width:clamp(48px,11vh,96px);height:clamp(48px,11vh,96px)}
 
 /* pobrano + import */
-#got{flex:none;display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--card);border-bottom:2px solid #1f9d55}#got[hidden]{display:none}#got span{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#got{flex:none;display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--card);border-top:3px solid #1f9d55}#got[hidden]{display:none}#got span{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ok:not(button){flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#1f9d55;color:#fff}.ok:not(button) svg{width:16px;height:16px;stroke-width:3}
 #dl.new::after{content:"";position:absolute;right:5px;bottom:5px;width:11px;height:11px;border-radius:50%;background:#22b35e;border:2px solid var(--card)}
 .row.im{flex-wrap:wrap;padding:10px 12px}.row.im .m{min-width:200px}.row.im small{white-space:normal!important}.row .good{color:#1f9d55!important;font-weight:600}

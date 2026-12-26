@@ -145,7 +145,7 @@ async function drawPasswords() {
 }
 window.refreshPage = () => drawPage(true);
 const mb = (n) => (n > 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round((n || 0) / 1e3)) + ' kB');
-/* pasek „Pobrano” pod adresem: zostaje kilkanaście sekund, a zielona kropka przy ikonie do wejścia w „Pobrane” */
+/* pasek „Pobrano” na dole, żeby strona nie przeskakiwała pod palcem: zostaje kilkanaście sekund, a zielona kropka przy ikonie do wejścia w „Pobrane” */
 let gotT, boot = !!window.ANDROID;
 function got(d) {
   if (act().page === 'downloads') return; $('dl').classList.add('new'); clearTimeout(gotT); const hide = () => { $('got').hidden = true; }, b = (text, f, c = '') => el('button', { type: 'button', class: 'btn sm' + c, onclick: () => { hide(); f(); } }, T(text));
