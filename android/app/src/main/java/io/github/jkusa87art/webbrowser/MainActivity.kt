@@ -114,7 +114,10 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         vault = Vault(this); registerReceiver(screen, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)); readLoads()
-        web = WebView(this); gecko = GeckoView(this); stage = FrameLayout(this)
+        web = object : WebView(this) {
+            /** Klawiatura telewizora stoi w kolejce przed programem i potrafi zabrać OK, więc przy naszych literach klawisze pilota łapiemy jeszcze przed nią. */
+            override fun dispatchKeyEventPreIme(e: android.view.KeyEvent): Boolean = letters(e) || super.dispatchKeyEventPreIme(e)
+        }; gecko = GeckoView(this); stage = FrameLayout(this)
         val fill = ViewGroup.LayoutParams.MATCH_PARENT
         stage.addView(gecko, FrameLayout.LayoutParams(1, 1)); stage.addView(web, FrameLayout.LayoutParams(fill, fill)); gecko.visibility = View.GONE
         web.setBackgroundColor(Color.TRANSPARENT); web.overScrollMode = View.OVER_SCROLL_NEVER
@@ -142,8 +145,16 @@ class MainActivity : Activity() {
     /** Przycisk Menu na pilocie otwiera menu programu. */
     override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
         if (tv && e.keyCode == android.view.KeyEvent.KEYCODE_MENU && fullTab == 0) { if (e.action == android.view.KeyEvent.ACTION_DOWN) event("bar"); return true }
-        if (tv && !typing && cursor.key(e)) return true
+        if (letters(e) || (tv && !typing && cursor.key(e))) return true
         return super.dispatchKeyEvent(e)
+    }
+
+    /** Klawiatura z literami: strzałki i OK idą prosto do niej, z pominięciem wszystkiego po drodze. */
+    private fun letters(e: android.view.KeyEvent): Boolean {
+        if (!tv || !typing) return false
+        val k = when (e.keyCode) { android.view.KeyEvent.KEYCODE_DPAD_UP -> "up"; android.view.KeyEvent.KEYCODE_DPAD_DOWN -> "down"; android.view.KeyEvent.KEYCODE_DPAD_LEFT -> "left"; android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> "right"; android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER, android.view.KeyEvent.KEYCODE_BUTTON_A -> "ok"; else -> return false }
+        if (e.action == android.view.KeyEvent.ACTION_DOWN) web.evaluateJavascript("window.PakerKlawiatura&&PakerKlawiatura.key('$k',${e.repeatCount > 0})", null)
+        return true
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); link(i) }

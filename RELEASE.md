@@ -1,5 +1,5 @@
-## 0.20.1
+## 0.20.2
 
-Telewizor: górny pasek adresu nie traci już wpisywanego tekstu, a litery wpisuje się na klawiaturze od a do z, wygodnej z pilota. Ostrzeżenie o nieprawidłowym certyfikacie pokazuje, kto go wystawił i do kiedy jest ważny.
+Telewizor: litery z naszej klawiatury znów się wpisują, bo klawiatura telewizora nie zabiera już przycisku OK. Klawiatura jest w połowie przezroczysta, a w jej opcjach (przycisk z suwakami) ustawisz przezroczystość, miejsce na ekranie i układ: od a do z albo jak w telefonie.
 
-TV: the address bar no longer loses what you type, and letters are entered on an a to z keyboard made for the remote. The invalid certificate warning now shows who issued it and its dates.
+TV: letters from our keyboard are entered again, because the TV’s own keyboard no longer takes the OK button. The keyboard is half transparent, and its options (the sliders button) let you set transparency, position on the screen and layout: a to z or like on a phone.
