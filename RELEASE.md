@@ -1,5 +1,5 @@
-## 0.20.2
+## 0.20.3
 
-Telewizor: litery z naszej klawiatury znów się wpisują, bo klawiatura telewizora nie zabiera już przycisku OK. Klawiatura jest w połowie przezroczysta, a w jej opcjach (przycisk z suwakami) ustawisz przezroczystość, miejsce na ekranie i układ: od a do z albo jak w telefonie.
+Telewizor: nowy układ klawiatury ekranowej, taki jak w telefonie. Cztery rzędy: litery jak zawsze, Shift i cofanie po bokach, spacja na dole, a cyfry i znaki pod przyciskiem 123. Układ od a do z nadal włączysz w opcjach klawiatury (przycisk z suwakami).
 
-TV: letters from our keyboard are entered again, because the TV’s own keyboard no longer takes the OK button. The keyboard is half transparent, and its options (the sliders button) let you set transparency, position on the screen and layout: a to z or like on a phone.
+TV: a new on-screen keyboard layout, like on a phone. Four rows: letters where you expect them, Shift and delete on the sides, space at the bottom, digits and symbols under the 123 button. The a to z layout is still available in the keyboard options (the sliders button).

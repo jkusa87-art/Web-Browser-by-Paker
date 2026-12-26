@@ -4,7 +4,7 @@ ManifestDPIAware true
 !define APPNAME "Web Browser by Paker"
 !define EXE "Web Browser by Paker.exe"
 !ifndef VERSION
-  !define VERSION "0.20.2"
+  !define VERSION "0.20.3"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "dist\win-unpacked"
