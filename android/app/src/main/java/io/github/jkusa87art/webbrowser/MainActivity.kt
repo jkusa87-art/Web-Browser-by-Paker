@@ -63,7 +63,7 @@ import javax.crypto.spec.PBEKeySpec
  * a strony pokazuje silnik Firefoksa (GeckoView) z wbudowanym uBlock Origin i strażnikiem przed oszustwami (assets/straznik).
  */
 class MainActivity : Activity() {
-    private class Tab(val n: Int, val session: GeckoSession, val ctx: String, val priv: Boolean) { var kept = false; var url = ""; var action: WebExtension.Action? = null; var desktop = false; var state: GeckoSession.SessionState? = null; var live = false }
+    private class Tab(val n: Int, val session: GeckoSession, val ctx: String, val priv: Boolean) { var kept = false; var url = ""; var action: WebExtension.Action? = null; var desktop = false; var state: GeckoSession.SessionState? = null; var live = false; var from = 0L }
     /** Uśpiona karta: bez silnika, z zapamiętaną historią Wstecz/Dalej, przewinięciem i formularzami. */
     private class Nap(val state: GeckoSession.SessionState, val desktop: Boolean)
     private val naps = HashMap<Int, Nap>()
@@ -196,7 +196,7 @@ class MainActivity : Activity() {
             .remoteDebuggingEnabled(false).aboutConfigEnabled(false).consoleOutput(false).globalPrivacyControlEnabled(true).loginAutofillEnabled(true).webManifest(false)
             .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM)
             .contentBlocking(ContentBlocking.Settings.Builder().antiTracking(ContentBlocking.AntiTracking.DEFAULT).cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS).cookieBehaviorPrivateMode(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS).queryParameterStrippingEnabled(true).queryParameterStrippingPrivateBrowsingEnabled(true).queryParameterStrippingStripList("fbclid", "gclid", "dclid", "msclkid", "mc_eid", "igshid", "yclid", "twclid", "ttclid", "wbraid", "gbraid", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content").build())
-            .build()).also { runtime = it }
+            .build()).also { runtime = it; main.post { try { it.warmUp() } catch (e: Exception) { /* zrobi to pierwsza strona */ } } } // proces stron rusza od razu, a nie dopiero po wpisaniu adresu
         val c = r.webExtensionController
         c.ensureBuiltIn("resource://android/assets/ublock/", "uBlock0@raymondhill.net").accept({ e -> if (e != null) { ublock = e; c.setAllowedInPrivateBrowsing(e, true); e.setActionDelegate(actions(0)); tabs.values.forEach { t -> t.session.webExtensionController.setActionDelegate(e, actions(t.n)) }; Log.i(TAG, "uBlock " + e.metaData.version) } }, { Log.e(TAG, "uBlock", it) })
         c.ensureBuiltIn("resource://android/assets/straznik/", "straznik@pakersoft.com").accept({ e -> if (e != null) { guard = e; c.setAllowedInPrivateBrowsing(e, true); e.setMessageDelegate(messages, "paker"); tabs.values.forEach { t -> t.session.webExtensionController.setMessageDelegate(e, forms(t.n), "paker") }; Log.i(TAG, "strażnik " + e.metaData.version) } }, { Log.e(TAG, "strażnik", it) })
@@ -240,9 +240,9 @@ class MainActivity : Activity() {
             override fun onKill(session: GeckoSession) { gone(n) }
         }
         s.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) { t.live = false; tell(n, "loading" to true, "start" to true, "media" to false) }
+            override fun onPageStart(session: GeckoSession, url: String) { t.live = false; t.from = android.os.SystemClock.elapsedRealtime(); tell(n, "loading" to true, "start" to true, "media" to false) }
             override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) { t.state = state }
-            override fun onPageStop(session: GeckoSession, ok: Boolean) { tell(n, "loading" to false); Log.i(TAG, "strona gotowa: $ok ${t.url.take(120)}") }
+            override fun onPageStop(session: GeckoSession, ok: Boolean) { tell(n, "loading" to false); Log.i(TAG, "strona gotowa: $ok ${t.url.take(120)}"); Log.i(TAG, "czas wczytania: ${android.os.SystemClock.elapsedRealtime() - t.from} ms") }
         }
         s.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(session: GeckoSession, url: String?, p: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, gesture: Boolean) { t.url = if (url == "about:blank") "" else url.orEmpty(); tell(n, "url" to url.orEmpty()) }

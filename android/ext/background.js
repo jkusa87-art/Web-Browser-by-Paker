@@ -4,7 +4,13 @@ const G = Paker('./guard'), S = Paker('./oszustwa'), GOOD = G.BRANDS.flatMap((b)
 const cfg = { guard: true, social: true, socialAds: true, adblock: true, family: false, familyAllow: [], tv: false }, passed = new Set(), sig = new Map(), family = F.create({ config: () => cfg });
 const H = 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/', LISTS = [['cert', 'https://hole.cert.pl/domains/v2/domains.txt', 1, 100], ['t0', H + 'tif.mini-onlydomains.txt', 12, 1000], ['t1', H + 'fake-onlydomains.txt', 12, 1000]]; let cert = new Set(), threats = new Set();
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } }, STOP = browser.runtime.getURL('stop.html');
-function danger(url) { if (!/^https?:/i.test(url || '')) return null; if (family.blocked(url)) return { why: 'family' }; const h = host(url); if (!cfg.guard || passed.has(h)) return null; if (F.has(cert, h)) return { why: 'cert' }; const a = G.address(url); if (a && a.official) return null; if (F.has(threats, h)) return { why: 'list' }; return a && a.kind === 'fake' ? { why: 'fake', name: a.name } : null; }
+/* ocena samego adresu serwera powtarza się przy każdym skrypcie strony, więc wynik jest zapamiętany */
+const known = new Map();
+function danger(url) {
+  if (!/^https?:/i.test(url || '')) return null; if (family.blocked(url)) return { why: 'family' }; const h = host(url); if (!cfg.guard || passed.has(h)) return null;
+  if (known.has(h)) return known.get(h); const x = judge(url, h); if (known.size > 3000) known.clear(); known.set(h, x); return x;
+}
+function judge(url, h) { if (F.has(cert, h)) return { why: 'cert' }; const a = G.address(url); if (a && a.official) return null; if (F.has(threats, h)) return { why: 'list' }; return a && a.kind === 'fake' ? { why: 'fake', name: a.name } : null; }
 const stop = (url, x) => STOP + '?' + new URLSearchParams({ u: url, w: x.why, n: x.name || '', l: lang });
 const ALL = { urls: ['http://*/*', 'https://*/*'] };
 browser.webRequest.onBeforeRequest.addListener((d) => {
@@ -14,7 +20,15 @@ browser.webRequest.onBeforeRequest.addListener((d) => {
 browser.webRequest.onBeforeSendHeaders.addListener((d) => { const h = family.headers(d.url); if (!h) return {}; const r = d.requestHeaders; for (const [name, value] of Object.entries(h)) r.push({ name, value }); return { requestHeaders: r }; }, ALL, ['blocking', 'requestHeaders']);
 
 /* listy ostrzeżeń */
-async function load() { const s = await browser.storage.local.get(null); if (s.cfg) Object.assign(cfg, s.cfg); if (s.lang) lang = s.lang; if (s.cert) cert = new Set(F.parse(s.cert.text)); threats = new Set(['t0', 't1'].flatMap((n) => (s[n] ? F.parse(s[n].text) : []))); family.load(F.LISTS.map((u, i) => (s['f' + i] ? s['f' + i].text : ''))); return s; }
+/* Listy mają setki tysięcy wierszy: wczytujemy je po kawałku, żeby na słabym procesorze telewizora nie zatrzymać w tym czasie całej strony. */
+const pause = () => new Promise((ok) => setTimeout(ok, 0)); let turn = 0;
+async function fill(texts, my) { const set = new Set(); for (const t of texts) for (let i = 0; i < t.length;) { let e = i + 60000 >= t.length ? t.length : t.indexOf('\n', i + 60000); if (e < 0) e = t.length; for (const x of F.parse(t.slice(i, e))) set.add(x); i = e + 1; await pause(); if (my !== turn) return null; } return set; }
+async function load() {
+  const my = ++turn, s = await browser.storage.local.get(null), text = (n) => (s[n] ? s[n].text : ''); if (s.cfg) Object.assign(cfg, s.cfg); if (s.lang) lang = s.lang; if (cfg.family) family.load(F.LISTS.map((u, i) => text('f' + i)));
+  const a = await fill([text('cert')], my); if (a && a.size) cert = a; const b = a && await fill([text('t0'), text('t1')], my); if (b) threats = b; known.clear(); if (b) recheck(); return s;
+}
+/* strony otwarte, zanim listy się wczytały */
+async function recheck() { try { for (const t of await browser.tabs.query({})) { const x = danger(t.url); if (x) browser.tabs.sendMessage(t.id, { stop: stop(t.url, x) }, { frameId: 0 }).catch(() => {}); } } catch { /* brak kart */ } }
 let busy = false, tries = 0; async function refresh() {
   if (busy) return; busy = true; try { const want = LISTS.concat(cfg.family ? F.LISTS.map((u, i) => ['f' + i, u, 12, 10]) : []), s = await browser.storage.local.get(want.map((x) => x[0])); let got = 0; const bad = [];
     for (const [n, u, hours, min] of want) { if (s[n] && Date.now() - s[n].at < hours * 3600e3) continue; try { const r = await fetch(u, { cache: 'no-store', credentials: 'omit' }); if (!r.ok) throw new Error('HTTP ' + r.status); const text = await r.text(); if (F.parse(text).length < min) throw new Error('za krótka lista'); await browser.storage.local.set({ [n]: { at: Date.now(), text } }); got++; } catch (e) { bad.push(n + ': ' + e.message); } } if (got) await load(); if (!bad.length) tries = 0; else if (tries < 6) setTimeout(refresh, 20e3 * 2 ** tries++); tell({ bad: bad.join('; '), type: 'lists', ok: cert.size > 1e4 && threats.size > 1e4 ? 'pelne' : 'puste', cert: cert.size, threats: threats.size, family: family.size() }); } finally { busy = false; }
@@ -28,7 +42,7 @@ function social(url) { const h = host(url), chat = CHAT.test(h); if (!cfg.guard 
 let port = null, seq = 0; const waits = new Map(), tell = (m) => { if (port) port.postMessage(m); };
 function connect() {
   port = browser.runtime.connectNative('paker'); port.onDisconnect.addListener(() => { port = null; });
-  port.onMessage.addListener((m) => { if (m.cfg) { const was = cfg.family; for (const k of Object.keys(cfg)) if (k in m.cfg) cfg[k] = m.cfg[k]; if (m.lang) lang = m.lang; browser.storage.local.set({ cfg: { ...cfg }, lang }); if (cfg.family && !was) refresh(); } if (m.answer) { const f = waits.get(m.answer); waits.delete(m.answer); if (f) f(!!m.ok); } });
+  port.onMessage.addListener((m) => { if (m.cfg) { const was = cfg.family; for (const k of Object.keys(cfg)) if (k in m.cfg) cfg[k] = m.cfg[k]; if (m.lang) lang = m.lang; browser.storage.local.set({ cfg: { ...cfg }, lang }); if (cfg.family && !was) load().then(refresh); } if (m.answer) { const f = waits.get(m.answer); waits.delete(m.answer); if (f) f(!!m.ok); } });
   tell({ type: 'ready', base: browser.runtime.getURL(''), cert: cert.size, threats: threats.size });
 }
 browser.runtime.onMessage.addListener((m, s) => {
@@ -38,4 +52,5 @@ browser.runtime.onMessage.addListener((m, s) => {
   if (m.start) return Promise.resolve({ tv: cfg.tv, guard: cfg.guard, social: s.frameId === 0 ? social(s.url) : null });
   if (m.sig && cfg.guard) { const g = sig.get(tab) || {}; sig.set(tab, g); for (const k of ['password', 'card', 'blik', 'pesel', 'phone', 'email']) if (m.sig[k]) g[k] = true; if (s.frameId === 0) { g.text = String(m.sig.text || ''); g.title = String(m.sig.title || ''); g.url = s.url; } if (g.text === undefined || passed.has(host(g.url))) return; const x = G.page(g.url, g); if (x) browser.tabs.sendMessage(tab, { stop: stop(g.url, x) }, { frameId: 0 }).catch(() => {}); }
 });
-load().catch(() => {}).then(() => { connect(); refresh(); setInterval(refresh, 1800e3); });
+// nowsze listy pobieramy dopiero po chwili, żeby nie konkurowały z pierwszą stroną; przy pierwszym uruchomieniu od razu
+load().catch(() => {}).then(() => { connect(); setTimeout(refresh, cert.size && threats.size ? 60e3 : 0); setInterval(refresh, 1800e3); });

@@ -1,5 +1,5 @@
-## 0.20.5
+## 0.20.6
 
-Telewizor: większy i czytelniejszy pasek adresu. Pole adresu jest zaznaczone od razu po włączeniu programu, pomarańczowa ramka obejmuje całe pole, a strzałka w bok od razu przechodzi do następnego przycisku. Przyciski są większe i odsunięte od krawędzi ekranu, a te, których w danej chwili nie można użyć, są ukryte. Naprawione: przycisk „Szukaj” na klawiaturze ekranowej otwiera teraz stronę także wtedy, gdy pole adresu wybrano samym pilotem.
+Android i telewizor: strony wczytują się szybciej. Silnik stron startuje razem z programem, a nie dopiero po wpisaniu adresu, duże listy oszustów wczytują się po kawałku i nie zatrzymują strony, a ich nowsze wersje pobierają się dopiero po chwili.
 
-TV: a larger, clearer address bar. The address field is selected as soon as the app starts, the orange frame surrounds the whole field, and the left and right arrows move straight to the next button. Buttons are larger and kept away from the screen edge, and those that cannot be used at the moment are hidden. Fixed: the Search key on the on-screen keyboard now opens the page when the address field was selected with the remote alone.
+Android and TV: pages load faster. The page engine starts together with the app instead of after you type an address, the large scam lists load in small pieces without holding up the page, and newer lists are downloaded a moment later.
