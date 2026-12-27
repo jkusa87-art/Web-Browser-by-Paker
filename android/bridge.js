@@ -46,10 +46,19 @@
   /* ───── karty ───── */
   let seen = 0; function show(t) { const on = t && !t.page && !(t.error && t.error.kind !== 'danger') && t.n; N.show(on ? t.n : 0); const v = $('view'); if (v) v.toggleAttribute('data-okno', !!on); if (info.tv && (on || 0) !== seen) { seen = on || 0; toWeb(); } }
   /* telewizor: strona i okno programu to dwa osobne widoki, więc zaznaczenie przechodzi między nimi */
-  const toWeb = () => setTimeout(() => { if (seen && !over) N.focusPage(); else N.focusUi(); }, 60), toBar = () => { N.focusUi(); if (!window.PakerPilot) return; if (document.activeElement === $('view')) PakerPilot.move('ArrowUp'); else PakerPilot.focus($('rel')); };
+  const toWeb = () => setTimeout(() => { if (seen && !over) N.focusPage(); else N.focusUi(); }, 60), toBar = () => { N.focusUi(); if (window.PakerPilot) PakerPilot.focus($('url')); };
   { const s = document.getElementById('sugg'), a = document.getElementById('addr'); if (s && a) new MutationObserver(() => a.toggleAttribute('data-keys', !s.hidden)).observe(s, { attributes: true, attributeFilter: ['hidden'] }); } // strzałki w podpowiedziach obsługuje pole adresu
   /* klawiatura z literami (paker-klawiatura.js): na telewizorze zamiast systemowej, a przycisk Wstecz zamyka ją jak każde okienko */
   window.PakerTv = !!info.tv; window.PakerKlawiaturaWstecz = true; addEventListener('paker-klawiatura', (e) => { if (N.keys) N.keys(!!e.detail); if (window.overlays) window.overlays(); });
+  if (info.tv) { // telewizor: duży pasek (android.css), na start zaznaczone pole adresu, a strzałka w bok od razu z niego wychodzi
+    document.documentElement.classList.add('tele'); const form = (e) => e.target.form && e.target.matches('#url,.home form input') ? e.target.form : null;
+    addEventListener('focusin', (e) => { const f = form(e); if (f) f.classList.add('na'); }); addEventListener('focusout', (e) => { const f = form(e); if (f) f.classList.remove('na'); });
+    addEventListener('keydown', (e) => {
+      const u = $('url'), d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d || e.target !== u || !window.PakerPilot || (window.PakerKlawiatura && window.PakerKlawiatura.active) || u.selectionStart || u.selectionEnd !== u.value.length) return;
+      const all = [...document.querySelectorAll('#bar button,#url')].filter((x) => !x.disabled && x.getClientRects().length), to = all[all.indexOf(u) + d]; if (to) { e.preventDefault(); e.stopImmediatePropagation(); PakerPilot.focus(to); }
+    }, true);
+    let n = 0; const first = () => { if (seen || over || (document.activeElement && document.activeElement !== document.body)) return; if (window.PakerPilot && $('url')) PakerPilot.focus($('url')); else if (n++ < 40) setTimeout(first, 100); }; addEventListener('load', () => setTimeout(first, 200));
+  }
   window.PakerPilotEdge = (d) => { if (d !== 'okno') return false; N.focusPage(); return true; };
   const place = () => show(act());
   function changed() { if (timer) return; timer = setTimeout(() => { timer = 0; const a = act(); window.PRIVATE = !!(a && a.priv); document.documentElement.classList.toggle('private', window.PRIVATE); document.documentElement.classList.toggle('web', !!(a && !a.page)); N.secure(!!(a && a.page === 'passwords')); send('state', state()); }, 30); }

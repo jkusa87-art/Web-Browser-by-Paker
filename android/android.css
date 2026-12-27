@@ -8,3 +8,11 @@
 @media (max-height:480px){.android header{height:40px}.android #tabs{height:34px;padding-top:0}.android #bar{height:44px}.android .ic{height:36px}.android #addr{height:36px}}
 .android .row.pw{flex-wrap:wrap;justify-content:flex-end}.android .row.pw .m{flex:1 1 calc(100% - 60px)}.android .lh .btns .btn{flex:1 1 auto}
 @media (max-width:420px){.android #addr:has(#key:not([hidden])) #star{display:none}}
+/* Telewizor: pasek adresu czytelny z kanapy, z odstępem od krawędzi (wiele telewizorów ucina brzeg obrazu); zaznaczenie obejmuje całe pole */
+.tele header{padding:0 28px}.tele #tabs{height:44px;padding:4px 24px 0;gap:6px}.tele.web #tabs{margin-right:58px}.tele.web body::before{width:82px;height:44px}.tele .tab{font-size:16px;flex-basis:190px}.tele .tab.on{flex-basis:230px}.tele .tab img,.tele .tab .ph{width:20px;height:20px}.tele #add{width:44px;height:36px}
+.tele #paker-bar{right:28px!important}
+.tele #bar{height:64px;padding:0 24px;gap:4px}.tele #bar .ic{width:48px;height:48px;border-radius:14px}.tele #bar svg{width:25px;height:25px}.tele #fwd:disabled,.tele #back:disabled,.tele #rel:disabled{display:none}
+.tele #addr{height:50px;margin:0 6px;padding:0 6px}.tele #url{font-size:20px;padding:0 6px}.tele #lock,.tele #addr .in{height:40px;min-width:42px}.tele #shield{font-size:15px}
+.tele #sugg{left:24px!important;width:calc(100vw - 48px)!important}.tele #sugg .mi{font-size:18px}
+html.tele #url:focus,html.tele .home form input:focus{outline:0!important;box-shadow:none!important}
+.tele form.na{border-color:transparent!important;background:var(--card);outline:3px solid #f97316;outline-offset:1px;box-shadow:0 0 0 7px rgba(249,115,22,.35)!important}
