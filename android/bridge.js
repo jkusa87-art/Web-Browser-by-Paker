@@ -54,6 +54,7 @@
     document.documentElement.classList.add('tele'); const form = (e) => e.target.form && e.target.matches('#url,.home form input') ? e.target.form : null;
     addEventListener('focusin', (e) => { const f = form(e); if (f) f.classList.add('na'); }); addEventListener('focusout', (e) => { const f = form(e); if (f) f.classList.remove('na'); });
     addEventListener('keydown', (e) => {
+      if (!e.isTrusted && e.key === 'Enter' && form(e)) { e.stopImmediatePropagation(); return; } // „Szukaj” na naszej klawiaturze: pilot brał to za wejście do pola i czyścił adres; formularz wysyła klawiatura
       const u = $('url'), d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d || e.target !== u || !window.PakerPilot || (window.PakerKlawiatura && window.PakerKlawiatura.active) || u.selectionStart || u.selectionEnd !== u.value.length) return;
       const all = [...document.querySelectorAll('#bar button,#url')].filter((x) => !x.disabled && x.getClientRects().length), to = all[all.indexOf(u) + d]; if (to) { e.preventDefault(); e.stopImmediatePropagation(); PakerPilot.focus(to); }
     }, true);
