@@ -23,5 +23,5 @@
         </activity>
         <activity android:name=".PakerFolderActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
-    <queries><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent></queries>
+    <queries><package android:name="io.github.jkusa87art.pakermenedzer" /><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent></queries>
 </manifest>
