@@ -1,5 +1,5 @@
-## 0.20.7
+## 0.20.8
 
-Gdy pojawi się nowa wersja, program zapyta: „Aktualizuj” albo „Pomiń”. Pominięta wersja już nie wraca, a o następnej program zapyta znowu.
+Nowa ikona i animacja programu. Działanie bez zmian.
 
-When a new version is out, the program asks: “Update” or “Skip”. A skipped version does not come back, and the program asks again about the next one.
+New app icon and animation. The app works as before.
