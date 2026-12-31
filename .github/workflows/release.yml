@@ -31,7 +31,7 @@ jobs:
       - run: npm run native && node tools/build-filters.cjs && node tools/build-wasm.cjs && node test/wasm.cjs
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick
       - name: Testy programu
-        run: node test/unit.cjs && mkdir -p ../shots && SHOTS=$PWD/../shots xvfb-run -a -s "-screen 0 1300x900x24" npx electron --no-sandbox test/run.cjs --lang=pl
+        run: node test/unit.cjs && mkdir -p ../shots && SHOTS=$PWD/../shots xvfb-run -a -s "-screen 0 1300x900x24" npx electron --no-sandbox test/run.cjs --lang=pl && xvfb-run -a npx electron --no-sandbox test/social.cjs --lang=pl
       - name: Test sejfu i list ostrzeżeń
         run: |
           xvfb-run -a npx electron --no-sandbox test/cookies.cjs --lang=pl

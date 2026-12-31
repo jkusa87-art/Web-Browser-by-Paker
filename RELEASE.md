@@ -1,5 +1,12 @@
-## 0.20.8
+## 0.21.0
 
-Nowa ikona i animacja programu. Działanie bez zmian.
+**Posty sponsorowane znikają całkowicie.** Wiele z nich to oszustwa, więc teraz nie zostaje po nich nawet pasek.
 
-New app icon and animation. The app works as before.
+- Facebook: nowe rozpoznawanie reklam na komputerze i w wersji na telefon, także gdy słowo „Sponsorowane” jest narysowane obrazkiem albo ma pomieszane litery. Znikają też reklamy z prawej kolumny i z Marketplace.
+- Instagram, Threads, X, LinkedIn, Reddit i TikTok: posty oznaczone jako reklama również znikają.
+- Zwykłe wpisy, które wyglądają na oszustwo, nadal są zakrywane czerwonym ostrzeżeniem.
+- Wolisz widzieć, gdzie była reklama? Włącz w ustawieniach „Pokazuj pasek w miejscu ukrytej reklamy”.
+
+Serwisy często zmieniają swoje strony, więc pojedyncza reklama może się jeszcze pokazać. Ochrona działa w tej przeglądarce, nie w osobnych aplikacjach tych serwisów.
+
+**Sponsored posts now disappear completely** on Facebook (desktop and mobile site), Instagram, Threads, X, LinkedIn, Reddit and TikTok. Ordinary posts that look like scams are still covered with a red warning. To see where an ad was, turn on “Show a bar in place of a hidden ad” in settings.
