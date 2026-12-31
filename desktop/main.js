@@ -382,6 +382,40 @@ class Win {
 }
 function saveSession(w) { if (VAULT && !vault.unlocked()) return; store.set('session', cfg.restore ? w.tabs.filter((t) => /^https?:/.test(t.url)).map((t) => ({ url: t.url, title: t.title, on: t.id === w.activeId })) : []); }
 function restoreTabs(w) { const s = cfg.restore ? store.get('session', []) : []; let on = null; for (const x of s.slice(0, 100)) if (x && /^https?:/.test(x.url)) { const t = w.add({ lazy: x.url, title: String(x.title || '') }); if (x.on) on = t; } return on || w.tabs.find((t) => t.lazy); }
+/* Aktualizacja otwartego programu (wznowienie.js): wszystkie karty z historią, przewinięciem i wpisanymi danymi, także gdy na co dzień karty nie są przywracane.
+   false = teraz się nie zamykamy: trwa pobieranie, rozmowa z kamerą lub mikrofonem albo otwarte jest okno prywatne, którego z zasady nie zapisujemy. */
+async function keepWork() {
+  const open = [...wins].filter((w) => !w.win.isDestroyed());
+  if (liveDownloads.size || open.some((w) => (w.priv && w.tabs.some((t) => /^https?:/.test(t.url))) || w.tabs.some((t) => t.live))) return false;
+  const normal = open.filter((w) => !w.priv);
+  if (VAULT) { if (vault.unlocked()) { if (normal.length) saveSession(normal[normal.length - 1]); await saveVault(); } }
+  else {
+    const one = async (t) => {
+      let nap = t.nap; const wc = t.wc;
+      if (!nap && wc && !t.page) {
+        const s = await Promise.race([wc.mainFrame.executeJavaScript('(()=>{try{return JSON.stringify({...sessionStorage})}catch{return "{}"}})()'), sleepMs(2000)]).catch(() => null), h = wc.navigationHistory;
+        nap = { entries: h.getAllEntries().filter((x) => /^https?:/.test(x.url)), index: 0, origin: new URL(t.url).origin, store: typeof s === 'string' && s.length < 4e6 ? s : '{}' };
+        const now = h.getEntryAtIndex(h.getActiveIndex()); nap.index = Math.max(0, nap.entries.findIndex((x) => x.url === (now && now.url) && x.pageState === now.pageState));
+      }
+      return { url: t.url, title: t.title, on: t.id === t.w.activeId, zoom: t.zoom, nap: nap && nap.entries.length ? nap : null };
+    };
+    const windows = []; for (const w of normal) windows.push(await Promise.all(w.tabs.filter((t) => /^https?:/.test(t.url)).map(one)));
+    store.set('wznow', { at: Date.now(), windows });
+    if (normal.length) saveSession(normal[normal.length - 1]);
+    for (const s of [webSession(), fbSession()]) { s.flushStorageData(); await s.cookies.flushStore().catch(() => {}); } await sleepMs(800);
+  }
+  quitting = true; store.save('settings'); store.flushAll(); return true;
+}
+function reopenWork(urls) {
+  const back = store.get('wznow', {}); if (!Array.isArray(back.windows)) return false;
+  const list = Date.now() - back.at < 86400e3 ? back.windows.filter((x) => Array.isArray(x) && x.length) : []; store.set('wznow', {}); store.flushAll(); if (!list.length) return false;
+  for (const tabs of list) {
+    const w = new Win({ priv: false }); let on = null;
+    for (const x of tabs.slice(0, 300)) if (x && /^https?:/.test(x.url)) { const t = w.add({ lazy: x.url, title: String(x.title || '') }); if (x.nap && Array.isArray(x.nap.entries)) { t.nap = x.nap; t.lazy = ''; t.zoom = +x.zoom || 0; } if (x.on) on = t; }
+    if (w.tabs.length) w.select((on || w.tabs[0]).id); else w.add({ page: 'home' });
+  }
+  const last = [...wins].pop(); for (const u of urls) last.add({ url: u }); return true;
+}
 function openWindow({ priv = false, urls = [], restore = false } = {}) {
   if (priv && cfg.family) { priv = false; say(T('Wyłączone w trybie rodzinnym')); if (!urls.length && wins.size) return [...wins][0]; }
   const w = new Win({ priv });
@@ -557,9 +591,10 @@ else {
     lang = I18N.code(app.getLocale());
     shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', gate, rewrite: (u) => family.safeUrl(u), headers: (u) => ({ ...family.headers(u), ...(GOOGLE.test(A.host(u)) ? { 'User-Agent': FULL_UA } : {}) }), isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
     loadGuard(); const urls = urlsFrom(process.argv);
-    if (VAULT) unlock(openWindow(), urls); else openWindow({ urls, restore: true, priv: process.argv.includes('--private') });
+    if (VAULT) unlock(openWindow(), urls); else if (process.argv.includes('--private') || !reopenWork(urls)) openWindow({ urls, restore: true, priv: process.argv.includes('--private') });
+    require('./wznowienie.js')(app, keepWork);
     setInterval(() => napTabs(), 60e3); if (OLD && !cfg.oldWarned && ((!TEST && WIN && WIN < 10) || process.env.PAKER_OLD === 'notice')) oldNotice(); if (!TEST) setTimeout(tidyMarks, 1200);
     if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1500); setInterval(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1800e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); }
   });
 }
-module.exports = { tidyMarks, bookmarks, napTabs, napAfter, fetchText, wins, openWindow, vault, saveVault, refreshGuard, danger, pw, pwLock, clipFocus, clipBlur, sizes: () => [cert.size, threats.size, family.size()], shield: () => shield, cfg, store };
+module.exports = { keepWork, reopenWork, tidyMarks, bookmarks, napTabs, napAfter, fetchText, wins, openWindow, vault, saveVault, refreshGuard, danger, pw, pwLock, clipFocus, clipBlur, sizes: () => [cert.size, threats.size, family.size()], shield: () => shield, cfg, store };

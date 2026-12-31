@@ -4,7 +4,7 @@ ManifestDPIAware true
 !define APPNAME "Web Browser by Paker"
 !define EXE "Web Browser by Paker.exe"
 !ifndef VERSION
-  !define VERSION "0.23.0"
+  !define VERSION "0.23.1"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "dist\win-unpacked"
@@ -37,6 +37,7 @@ VIAddVersionKey "CompanyName" "PakerSoft"
 !include "WinVer.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "wznowienie.nsh"
 !include "nsDialogs.nsh"
 !include "skroty.nsh"
 
@@ -265,6 +266,7 @@ Section "Program" SecMain
   SectionIn RO
   SetShellVarContext all
   ; zamknij działającą wersję (aktualizacja)
+  !insertmacro PakerZapiszPrace "Web Browser by Paker"
   nsExec::Exec 'taskkill /im "${EXE}" /f'
   Sleep 400
   ; folder instalacji zawsze kończy się na „Web Browser by Paker” – odinstalowanie nie usunie cudzych plików
