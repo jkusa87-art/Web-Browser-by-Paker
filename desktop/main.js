@@ -1,7 +1,7 @@
 'use strict';
 // Bezpieczna Przeglądarka by Paker – program na Windows i Linuksa (Electron, silnik Chromium).
 // Każda karta to osobny widok bez dostępu do programu. Interfejs (ui/) to jedyna strona, która może wydawać polecenia.
-const { app, BaseWindow, WebContentsView, Menu, clipboard, dialog, ipcMain, session, shell, powerMonitor, Notification } = require('electron');
+const { app, BaseWindow, WebContentsView, Menu, clipboard, dialog, ipcMain, session, shell, powerMonitor, Notification, nativeImage } = require('electron');
 const fs = require('fs'), path = require('path'), { execFile } = require('child_process');
 const { pathToFileURL } = require('url');
 const A = require('./lib/address'), I18N = require('./ui/i18n'), G = require('./lib/guard'), F = require('./lib/family'), L = require('./lib/lists');
@@ -22,10 +22,12 @@ const saveDir = require('./lib/paker-folder')('Przeglądarka Internetowa', 'Web 
 const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, socialBar: false, marksBar: true, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', passwords: true, pwNever: [], oldWarned: false, wall: '', sleep: 'auto', family: false, familyAllow: [], familyBlock: [] };
 const cfg = store.get('settings', {}); for (const k in DEFAULTS) if (typeof cfg[k] !== typeof DEFAULTS[k]) cfg[k] = structuredClone(DEFAULTS[k]);
 if (cfg.cookies3) app.commandLine.appendSwitch('enable-features', 'ForceThirdPartyCookieBlockingEnabled'); // obce ciasteczka blokuje sam silnik; ciasteczka partycjonowane (osobne dla każdej strony) działają dalej
-const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {}), pins = store.get('pins', []), PIN = require('./lib/pins'), MARKS = require('./lib/marks'), IMPORT = require('./lib/importer');
+const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {}), pins = store.get('pins', []), PIN = require('./lib/pins'), MARKS = require('./lib/marks'), IMPORT = require('./lib/importer'), PROG = require('./lib/programy');
 const vaultFile = path.join(app.getPath('userData'), 'vault.json'), vault = require('./lib/vault')(vaultFile), VAULT = vault.exists(); // sejf włącza się przy starcie programu
 const P = require('./lib/passwords'), pw = P.create(path.join(app.getPath('userData'), 'passwords.json'));
 const family = F.create({ config: () => cfg });
+/* ikona należy do adresu strony; pod jednym adresem pakersoft.com i github.io jest wiele programów, więc tam liczy się też folder */
+const iconKey = (u) => { const h = A.host(u); if (h !== 'pakersoft.com' && !/\.github\.io$/.test(h)) return h; try { return (h + '/' + new URL(u).pathname.split('/')[1]).replace(/\/$/, ''); } catch { return h; } };
 let lang = I18N.code(app.getLocale()), shield, updateTo = '', nextId = 1, quitting = false;
 const T = (k, v) => I18N.t(lang, k, v);
 const wins = new Set(), liveDownloads = new Map(), asks = new Map(), passed = new Set();
@@ -152,8 +154,18 @@ function startDownload(item, wc, priv) {
   tell('downloads', true);
   const t = wc && tabOf(wc.id); if (t) { t.going = ''; if (!t.seen) setImmediate(() => { if (t.w.tabs.length > 1) t.w.close(t.id); else { t.url = ''; t.show('home'); } }); t.w.changed(); } // pusta karta otwarta tylko po to, by coś pobrać
 }
+/* pobrany plik w programie Paker: nowa karta z programem, a plik wchodzi prosto do niej */
+const pakerHome = () => (TEST && process.env.PAKER_TEST_APPS) || PROG.HOME, tempDir = path.join(app.getPath('temp'), 'paker-web-' + process.pid);
+async function openIn(w, file, id) {
+  if (!fs.existsSync(file)) { say(T('Tego pliku już nie ma na dysku.'), w); return false; }
+  const t = w.add({ url: pakerHome() + PROG.APPS[id][0], after: w.active }), ok = !!(t && t.wc) && (await PROG.give(t.wc, id, file, pakerHome())); if (!ok) say(T('Nie udało się otworzyć pliku w tym programie.'), w); return ok;
+}
+async function pdfIn(w, t, id) { // PDF oglądany w karcie: kopia do folderu tymczasowego, znika po zamknięciu przeglądarki
+  try { const r = await (t.ses || w.ses).fetch(t.url, { signal: AbortSignal.timeout(120000) }); if (!r.ok) throw new Error('HTTP ' + r.status); const b = Buffer.from(await r.arrayBuffer()); if (b.subarray(0, 1024).indexOf('%PDF') < 0) throw new Error('to nie PDF'); let n = 'dokument.pdf'; try { n = decodeURIComponent(new URL(t.url).pathname.split('/').pop()).replace(/[^\p{L}\p{N} ._-]/gu, '_').slice(-120) || n; } catch { /* nazwa domyślna */ } if (!/\.pdf$/i.test(n)) n += '.pdf'; fs.mkdirSync(tempDir, { recursive: true }); const f = path.join(tempDir, n); fs.writeFileSync(f, b); return openIn(w, f, id); } catch (e) { say(T('Nie udało się otworzyć pliku w tym programie.'), w); return false; }
+}
+app.on('will-quit', () => { try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch { /* sprzątnie system */ } });
 function keepDownloads() { if (downloads.length > 300) downloads.length = 300; store.set('downloads', downloads.filter((d) => !d.priv && !liveDownloads.has(d.id))); }
-const publicDownloads = (priv) => downloads.filter((d) => priv || !d.priv).map((d) => ({ id: d.id, name: d.name, state: d.state, got: d.got, size: d.size, at: d.at, host: A.host(d.url) }));
+const publicDownloads = (priv) => downloads.filter((d) => priv || !d.priv).map((d) => ({ id: d.id, name: d.name, state: d.state, got: d.got, size: d.size, at: d.at, host: A.host(d.url), apps: d.state === 'done' ? PROG.forFile(d.path || d.name) : [] }));
 const publisher = (file) => new Promise((done) => { if (process.platform !== 'win32' || WIN < 6) return done(''); execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$s=Get-AuthenticodeSignature -LiteralPath $env:PAKER_FILE; if($s.Status -eq "Valid"){$s.SignerCertificate.GetNameInfo("SimpleName",$false)}'], { env: { ...process.env, PAKER_FILE: file }, timeout: 15000, windowsHide: true }, (e, out) => done(e ? '' : String(out).trim().slice(0, 120))); });
 async function openRisky(w, d) {
   const lines = [d.name, G.disguised(d.name) ? T('Ten plik udaje dokument, a jest programem. Prawie na pewno jest niebezpieczny.') : '']; if (process.platform === 'win32' && /\.(exe|msi|dll|scr|ps1|cat|appx|msix)$/i.test(d.path)) { const p = await publisher(d.path); lines.push(p ? T('Wydawca: {n}', { n: p }) : T('Nieznany wydawca. Takie programy często kradną hasła i zalogowane konta.')); } if (d.url) lines.push(A.host(d.url));
@@ -165,7 +177,7 @@ const say = (text, w) => { for (const x of w ? [w] : wins) x.send('toast', text)
 
 /* ───── karta ───── */
 class Tab {
-  constructor(w, o = {}) { this.w = w; this.forms = new Map(); this.id = nextId++; this.url = ''; this.title = ''; this.icon = ''; this.page = o.page || 'home'; this.blocked = 0; this.zoom = 0; this.lazy = o.lazy || ''; if (this.lazy) { this.url = this.lazy; this.title = o.title || ''; this.page = ''; this.icon = icons[A.host(this.url)] || ''; } }
+  constructor(w, o = {}) { this.w = w; this.forms = new Map(); this.id = nextId++; this.url = ''; this.title = ''; this.icon = ''; this.page = o.page || 'home'; this.blocked = 0; this.zoom = 0; this.lazy = o.lazy || ''; if (this.lazy) { this.url = this.lazy; this.title = o.title || ''; this.page = ''; this.icon = icons[iconKey(this.url)] || ''; } }
   get wc() { return this.view && !this.view.webContents.isDestroyed() ? this.view.webContents : null; }
   stray(u) { return !this.w.priv && !!this.wc && !this.wc.opener && this.ses !== sessionFor(this.w, u); } // okna logowania otwarte przez stronę zostają w jej sesji
   load(u) { if (this.wc && this.ses !== sessionFor(this.w, u)) this.move(u); else this.make(null, u).loadURL(u).catch(() => {}); }
@@ -188,7 +200,7 @@ class Tab {
     wc.on('did-start-loading', () => { this.loading = true; ch(); });
     wc.on('did-stop-loading', () => { this.loading = false; ch(); });
     wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { this.going = d.url; this.blocked = 0; this.signals = null; this.forms.clear(); this.typed.clear(); this.live = false; ch(); } });
-    wc.on('did-navigate', (e, u) => { this.seen = true; this.url = u; this.page = ''; this.error = null; const at = wc.navigationHistory, en = at.getEntryAtIndex(at.getActiveIndex()); this.title = (en && en.title) || ''; this.icon = icons[A.host(u)] || ''; this.going = ''; this.w.place(); this.remember(); ch(); this.offerSoon(); });
+    wc.on('did-navigate', (e, u) => { this.seen = true; this.url = u; this.page = ''; this.error = null; const at = wc.navigationHistory, en = at.getEntryAtIndex(at.getActiveIndex()); this.title = (en && en.title) || ''; this.icon = icons[iconKey(u)] || ''; this.going = ''; this.w.place(); this.remember(); ch(); this.offerSoon(); });
     wc.on('did-navigate-in-page', (e, u, main) => { if (main) { this.url = u; this.remember(); ch(); this.offerSoon(); } });
     wc.on('did-fail-load', (e, code, desc, u, main) => {
       if (!main || code === -3 || this.moving || this.wcId !== id || (this.error && this.error.kind === 'danger')) return; this.going = '';
@@ -203,7 +215,7 @@ class Tab {
     };
     wc.on('will-navigate', (e) => guard(e, e.url, true));
     wc.on('will-redirect', (e, u, same, main) => guard(e, u, main));
-    wc.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !isPage(e.url)) { e.preventDefault(); this.external(e.url); } });
+    wc.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !isPage(e.url) && !e.url.startsWith(PDF_VIEW)) { e.preventDefault(); this.external(e.url); } });
     wc.on('will-prevent-unload', (e) => { if (this.napping) { this.napping = false; this.fade = null; this.awake = Date.now(); return; } // strona ma niezapisaną pracę: zostaje obudzona
       const r = quitting ? 0 : dialog.showMessageBoxSync(this.w.win, { message: T('Opuścić tę stronę? Wpisane dane mogą przepaść.'), buttons: [T('Opuść'), T('Zostań')], defaultId: 1, cancelId: 1, noLink: true }); if (r === 0) e.preventDefault(); });
     wc.setWindowOpenHandler((d) => {
@@ -244,7 +256,7 @@ class Tab {
     if (r === 'never') { cfg.pwNever = [...new Set([...cfg.pwNever, p.key])]; store.save('settings'); return; } if (r !== true) { pwSkip.add(id); return; } if (!(await pwOpen(this.w))) return;
     const m = pw.match(p.url), e = m.exact.find((x) => x.user === p.user) || (old && pw.get(old.id)); if (e) { if (e.pass !== p.pass) pw.edit(e.id, { pass: p.pass }); } else pw.put(p); say(T('Gotowe'), this.w); for (const w of wins) w.send('passwords');
   }
-  async external(u) { if (this.asking || !/^[a-z][a-z0-9+.-]+:/i.test(u) || /^(javascript|file|data|chrome|devtools|ms-msdt|search-ms|ms-officecmd):/i.test(u)) return; this.asking = true; const yes = await this.w.ask({ text: T('Strona chce otworzyć inny program: {n}', { n: u.split(':')[0] }), yes: T('Otwórz'), no: T('Anuluj') }); this.asking = false; if (yes) shell.openExternal(u).catch(() => {}); }
+  async external(u) { if (this.asking || !/^[a-z][a-z0-9+.-]+:/i.test(u) || /^(javascript|file|data|chrome|chrome-[a-z]+|devtools|ms-msdt|search-ms|ms-officecmd):/i.test(u)) return; this.asking = true; const yes = await this.w.ask({ text: T('Strona chce otworzyć inny program: {n}', { n: u.split(':')[0] }), yes: T('Otwórz'), no: T('Anuluj') }); this.asking = false; if (yes) shell.openExternal(u).catch(() => {}); }
   /* Usypianie: karta nieużywana od dłuższego czasu oddaje pamięć. Zostają adres, historia Wstecz/Dalej, przewinięcie i dane sesji strony. */
   tired() {
     const wc = this.wc; if (!wc || this.dead || this.nap || this.w.active === this || this.w.htmlFull === this || this.page || this.error || this.loading || wc.isLoading() || this.audible || wc.isCurrentlyAudible() || this.live || this.typed.size || this.pend || wc.isDevToolsOpened() || wc.isBeingCaptured() || !/^https?:/.test(this.url)) return false;
@@ -274,11 +286,11 @@ class Tab {
   show(page) { this.page = page; if (this.wc) { this.wc.stop(); this.wc.setAudioMuted(true); } this.w.place(); this.w.changed(); }
   setZoom(step) { if (!this.wc) return; this.zoom = step === 0 ? 0 : Math.max(-5, Math.min(7, this.wc.getZoomLevel() + step * 0.5)); this.wc.setZoomLevel(this.zoom); this.w.changed(); }
   async favicon(list) {
-    const u = (list || []).find((x) => /^(https?|data):/.test(x)), h = A.host(this.url); if (!u) return;
+    const u = (list || []).find((x) => /^(https?|data):/.test(x)), h = iconKey(this.url); if (!u) return;
     if (icons[h] && this.icon) return;
     try {
-      let s = u; if (!/^data:/.test(u)) { const r = await (this.ses || this.w.ses).fetch(u, { signal: AbortSignal.timeout(8000) }), type = (r.headers.get('content-type') || 'image/x-icon').split(';')[0]; if (!r.ok || !/^image\//.test(type)) return; const b = Buffer.from(await r.arrayBuffer()); if (b.length > 60000) return; s = `data:${type};base64,${b.toString('base64')}`; }
-      if (!/^data:image\//.test(s) || s.length > 90000 || h !== A.host(this.url)) return; this.icon = s; this.w.changed();
+      let s = u; if (!/^data:/.test(u)) { const r = await (this.ses || this.w.ses).fetch(u, { signal: AbortSignal.timeout(8000) }), type = (r.headers.get('content-type') || 'image/x-icon').split(';')[0]; if (!r.ok || !/^image\//.test(type)) return; const b = Buffer.from(await r.arrayBuffer()); if (b.length > 60000) { const i = nativeImage.createFromBuffer(b); if (i.isEmpty()) return; s = i.resize({ width: 48, height: 48, quality: 'best' }).toDataURL(); } else s = `data:${type};base64,${b.toString('base64')}`; }
+      if (!/^data:image\//.test(s) || s.length > 90000 || h !== iconKey(this.url)) return; this.icon = s; this.w.changed();
       if (!this.w.priv) { icons[h] = s; const k = Object.keys(icons); if (k.length > 1500) delete icons[k[0]]; store.save('icons'); }
     } catch { /* bez ikony */ }
   }
@@ -315,6 +327,9 @@ function memory() { const total = os.totalmem(); let free = os.freemem(); if (pr
 const napAfter = ({ total, free } = memory()) => (cfg.sleep === 'off' ? Infinity : cfg.sleep !== 'auto' ? +cfg.sleep : free / total < 0.12 ? 3 : total < 4.6e9 ? 10 : 30) * 60e3; // minuty bez zaglądania na kartę
 let napRun = false;
 async function napTabs(now = Date.now(), limit = napAfter()) { if (napRun) return; napRun = true; try { for (const w of wins) for (const t of [...w.tabs].sort((a, b) => (a.awake || 0) - (b.awake || 0))) { if (!t.awake) t.awake = now; if (now - t.awake >= limit) await t.sleep(); } } catch (e) { console.warn('Usypianie:', e.message); } napRun = false; }
+
+/* wbudowany podgląd PDF otwiera się w ramce pod tym adresem */
+const PDF_VIEW = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/';
 
 /* ───── okno ───── */
 /* Windows 10 i 11: karty leżą w samej belce okna, obok przycisków systemu. Starsze systemy i Linux mają zwykłą belkę. */
@@ -403,10 +418,10 @@ function tidyMarks() {
   for (const src of IMPORT.sources()) try { const m = IMPORT.read(src, app.getPath('userData')).marks, n = new Set(m.map((x) => MARKS.key(x.url)).filter((k) => lost.has(k))).size; if (!best || n > best.n) best = { src, m, n }; } catch (e) { console.warn('Zakładki', e.message); }
   if (!best || best.n * 2 < lost.size) return; const have = new Set(bookmarks.map((x) => MARKS.key(x.url))); MARKS.addMarks(bookmarks, best.m.filter((x) => have.has(MARKS.key(x.url)))); addIcons(best.src); marked();
 }
-function addIcons(src) { const want = new Set(bookmarks.map((x) => A.host(x.url)).filter((h) => h && !icons[h])), got = IMPORT.icons(src, want, A.host, app.getPath('userData')); Object.assign(icons, got); store.save('icons'); }
+function addIcons(src) { const want = new Set(bookmarks.map((x) => iconKey(x.url)).filter((h) => h && !icons[h])), got = IMPORT.icons(src, want, iconKey, app.getPath('userData')); Object.assign(icons, got); store.save('icons'); }
 
 /* ───── polecenia interfejsu ───── */
-const pick = (x) => ({ url: x.url, title: x.title || A.host(x.url), t: x.t, icon: icons[A.host(x.url)] || '' });
+const pick = (x) => ({ url: x.url, title: x.title || A.host(x.url), t: x.t, icon: icons[iconKey(x.url)] || '' });
 const COMMANDS = {
   hello: (w, l) => { w.ready = true; setTimeout(() => { for (const a of asks.values()) if (a.w === w) w.send('ask', a.o); }, 0); if (I18N.CODES.includes(l)) lang = l; w.changed(); return { engines: Object.fromEntries(Object.entries(A.ENGINES).map(([k, v]) => [k, v[0]])), cfg: publicCfg(), downloads: publicDownloads(w.priv), update: updateTo, version: app.getVersion() }; },
   lang: (w, l) => { if (I18N.CODES.includes(l)) lang = l; for (const x of wins) x.changed(); },
@@ -421,7 +436,9 @@ const COMMANDS = {
   mute: (w, id) => { const t = w.tabs.find((x) => x.id === id); if (t) { t.muted = !t.muted; w.place(); w.changed(); } },
   move: (w, id, to) => { const i = w.tabs.findIndex((t) => t.id === id); if (i < 0 || !Number.isInteger(to)) return; const [t] = w.tabs.splice(i, 1); w.tabs.splice(Math.max(0, Math.min(to, w.tabs.length)), 0, t); w.changed(); },
   back: (w) => nav(w.active, -1), forward: (w) => nav(w.active, 1), reload: (w) => reload(w.active), stop: (w) => { const t = w.active; if (t && t.wc) { t.wc.stop(); t.going = ''; w.changed(); } },
-  show: (w, p) => { if (p === 'home') { if (w.active) w.active.show('home'); } else if (['bookmarks', 'history', 'downloads', 'passwords', 'import'].includes(p)) toPage(w, p); },
+  show: (w, p) => { if (p === 'home') { if (w.active) w.active.show('home'); } else if (['bookmarks', 'history', 'downloads', 'passwords', 'import', 'apps'].includes(p)) toPage(w, p); },
+  openIn: (w, id, app) => { const d = downloads.find((x) => x.id === id); if (d && d.state === 'done' && PROG.forFile(d.path).includes(app)) return openIn(w, d.path, app); },
+  pdfIn: (w, app) => { const t = w.active; if (t && t.wc && !t.page && ['pdf-reader', 'pdf-editor'].includes(app)) return pdfIn(w, t, app); },
   mark: (w) => mark(w), window: (w, priv) => { openWindow({ priv: !!priv }); }, full: (w) => toggleFull(w),
   print: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.print(); }, pdf: (w) => { if (w.active) return w.active.pdf(); }, devtools: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.openDevTools(); }, zoom: (w, s) => { if (w.active && [-1, 0, 1].includes(s)) w.active.setZoom(s); },
   find: (w, s, o) => { const t = w.active; if (!t || !t.wc) return; if (!s) t.wc.stopFindInPage('clearSelection'); else t.wc.findInPage(String(s).slice(0, 500), { forward: !o || o.forward !== false, findNext: !!(o && o.first) }); },
@@ -446,7 +463,7 @@ const COMMANDS = {
   unmark: (w, u, i) => { if (MARKS.remove(bookmarks, u, i)) marked(); }, forget: async (w, u, t) => { if (cfg.family && !(await parent(w))) return; const i = history.findIndex((x) => x.url === u && x.t === t); if (i >= 0) history.splice(i, 1); store.save('history'); },
   clear: async (w, what) => {
     if (cfg.family && !(await parent(w))) return false;
-    if (what === 'history') { history.length = 0; store.save('history'); const inUse = new Set(bookmarks.concat(pins).map((b) => A.host(b.url))); for (const k in icons) if (!inUse.has(k)) delete icons[k]; store.save('icons'); store.set('session', []); for (const x of wins) { x.closed = []; x.changed(); } }
+    if (what === 'history') { history.length = 0; store.save('history'); const inUse = new Set(bookmarks.concat(pins).map((b) => iconKey(b.url))); for (const k in icons) if (!inUse.has(k)) delete icons[k]; store.save('icons'); store.set('session', []); for (const x of wins) { x.closed = []; x.changed(); } }
     if (what === 'cookies') for (const s of [webSession(), fbSession()]) { await s.clearStorageData(); await s.clearCache(); await s.clearAuthCache(); }
     return true;
   },
@@ -481,7 +498,7 @@ const COMMANDS = {
   },
   generate: async (w) => { const t = w.active, f = t && t.frames().find((x) => x.kind !== 'user'); if (!f) return; const url = f.f.url; if (!(await pwOpen(w))) return; const x = t.frames(f.site).find((n) => n.f === f.f); if (!x) return; const pass = P.generate(), old = pw.match(url).exact.find((e) => !e.user); if (old) pw.edit(old.id, { pass }); else pw.put({ url, pass }); x.f.send('pw-fill', { pass, fresh: true }); say(T('Hasło wpisane i zapisane'), w); if (t.wc) t.wc.focus(); },
   random: () => P.generate(),
-  pwAll: () => (pw.locked() ? { locked: true, exists: pw.exists() } : (pwTouch(), { list: pw.all().map((e) => ({ id: e.id, url: e.url, site: e.site, user: e.user, title: e.title, icon: icons[A.host(e.url)] || '' })).sort((a, b) => (a.site || a.title).localeCompare(b.site || b.title)) })),
+  pwAll: () => (pw.locked() ? { locked: true, exists: pw.exists() } : (pwTouch(), { list: pw.all().map((e) => ({ id: e.id, url: e.url, site: e.site, user: e.user, title: e.title, icon: icons[iconKey(e.url)] || '' })).sort((a, b) => (a.site || a.title).localeCompare(b.site || b.title)) })),
   pwUnlock: (w) => pwOpen(w), pwLock: () => pwLock(),
   pwGet: (w, id) => { const e = pw.get(id); if (e) pwTouch(); return e ? e.pass : ''; }, pwCopy: async (w, id, what) => { const e = pw.get(id); if (!e) return; pwTouch(); if (what === 'user') { clipPass = ''; await clipboard.writeText(e.user); say(T('Skopiowano'), w); } else { await copySecret(e.pass); say(T('Skopiowano. Schowek wyczyści się za 30 sekund.'), w); } },
   pwPut: async (w, id, v) => { if (!v || typeof v !== 'object' || !(await pwOpen(w))) return; const x = { url: String(v.url || ''), user: String(v.user || ''), pass: String(v.pass || '') }; if (id) pw.edit(id, x); else if (x.pass) pw.put(x); }, pwDel: async (w, id) => { const e = pw.get(id); if (e && (await w.ask({ text: T('Usunąć to hasło?') + '\n' + pwName(e), yes: T('Usuń'), no: T('Anuluj') })) && !pw.locked()) pw.remove(id); },

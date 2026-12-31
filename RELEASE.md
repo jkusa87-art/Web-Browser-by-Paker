@@ -1,10 +1,13 @@
-## 0.22.0
+## 0.23.0
 
-**Więcej miejsca na stronę i zakładki jak w Chrome.**
+**Programy Paker pod ręką.**
 
-- Górna część okna jest wyraźnie niższa: w Windows 10 i 11 karty leżą w samej belce okna, pod nimi adres i pasek zakładek. Dolna belka też jest niższa.
-- Pasek zakładek z folderami, menu „»” na te, które się nie mieszczą, i „Inne zakładki”. Zakładki i foldery można przeciągać, a prawy przycisk myszy je edytuje. Ctrl+Shift+B chowa pasek.
-- Import zachowuje układ folderów, kolejność i ikony stron. Zakładki zaimportowane wcześniej program sam ułoży po aktualizacji tak, jak są w tamtej przeglądarce.
-- Nowa strona „Zakładki”: drzewo folderów po lewej, zawartość po prawej, wyszukiwanie, zmiana nazw i usuwanie folderów.
+- Nowy przycisk „Programy” obok paska adresu i na nowej karcie: siatka programów i gier działających bez instalowania, z wyszukiwarką. Lista odświeża się sama z pakersoft.com.
+- Pobrany plik otworzysz jednym kliknięciem w programie Paker: PDF w Czytniku lub Edytorze PDF, dokumenty w Office, zdjęcia w Edytorze Zdjęć, książki, rysunki CAD i archiwa. Plik trafia prosto do programu w przeglądarce i nigdzie nie jest wysyłany.
+- PDF oglądany na stronie otworzysz w Czytniku albo Edytorze PDF z menu ☰.
+- Otwarcie PDF-a na stronie nie pyta już bez sensu o „inny program”.
+- Każdy program Paker ma na karcie swoją ikonę, a na jego stronie nie ma już drugiego banera na dole.
 
-**More room for the page, and bookmarks like in Chrome.** Tabs now sit in the window title bar (Windows 10 and 11), there is a bookmarks bar with folders, imports keep folders, order and icons, and the Bookmarks page has a folder tree.
+**Paker apps at hand.** A new “Apps” button shows apps and games that run without installing, and downloaded files open in them with one click. Files stay on your computer.
+
+Otwieranie pobranych plików działa w wersji na komputer. / Opening downloaded files works in the computer version.
