@@ -128,7 +128,7 @@ class MainActivity : Activity() {
         val outer = FrameLayout(this); outer.addView(PakerEdge.wrap(this, stage), FrameLayout.LayoutParams(fill, fill))
         outer.setOnApplyWindowInsetsListener { v, i ->
             if (fullTab != 0) v.setPadding(0, 0, 0, 0)
-            else if (Build.VERSION.SDK_INT >= 30) { val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime()); v.setPadding(b.left, b.top, b.right, b.bottom) }
+            else if (Build.VERSION.SDK_INT >= 30) { val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime()); v.setPadding(b.left, maxOf(b.top, i.getInsets(WindowInsets.Type.displayCutout()).top), b.right, b.bottom) } // zaraz po starcie system potrafi podać pasek stanu niższy niż wycięcie na aparat
             else if (Build.VERSION.SDK_INT >= 35) @Suppress("DEPRECATION") v.setPadding(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
             i
         }
@@ -165,7 +165,7 @@ class MainActivity : Activity() {
     }
     @Deprecated("Deprecated in Java") @SuppressLint("MissingSuperCall") override fun onBackPressed() { back() }
     private fun back() { val f = tabs[fullTab]; if (f != null) f.session.exitFullScreen() else event("back") }
-    override fun onResume() { super.onResume(); event("resume") }
+    override fun onResume() { super.onResume(); event("resume"); for (t in longArrayOf(300, 2000)) main.postDelayed({ window.decorView.requestApplyInsets() }, t) }
     override fun onPause() { event("pause"); super.onPause() }
     override fun onDestroy() { unregisterReceiver(screen); vault.lock(); popup?.dismiss(); gecko.releaseSession(); tabs.values.forEach { it.session.close() }; tabs.clear(); web.destroy(); super.onDestroy() }
 

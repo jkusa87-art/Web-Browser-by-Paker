@@ -7,6 +7,7 @@
 - Zwykłe wpisy, które wyglądają na oszustwo, nadal są zakrywane czerwonym ostrzeżeniem.
 - **Logowanie na konto Google** na komputerze: poprawka błędu „Ta przeglądarka lub aplikacja może nie być bezpieczna”.
 - **Listy niebezpiecznych stron** znów się aktualizują: dotychczasowe źródło (HaGeZi na GitHubie) zniknęło 31 grudnia, więc program korzysta z kopii autora na GitLabie i ma adresy zapasowe.
+- Android: górny pasek programu nie wchodzi już pod zegar i ikony telefonu.
 - Wolisz widzieć, gdzie była reklama? Włącz w ustawieniach „Pokazuj pasek w miejscu ukrytej reklamy”.
 
 Serwisy często zmieniają swoje strony, więc pojedyncza reklama może się jeszcze pokazać. Ochrona działa w tej przeglądarce, nie w osobnych aplikacjach tych serwisów.
