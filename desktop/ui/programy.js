@@ -12,7 +12,7 @@
   try { const c = JSON.parse(localStorage.getItem(KEY)); if (c && c.v === window.PROGRAMY.v && c.apps.length > 20) { data = c; at = c.at; } } catch { /* pierwsza lista jest w programie */ }
   const tr = (o) => o[window.LANG] || o.en || o.pl || '';
   window.Programy = {
-    list: () => data.apps.map((a) => ({ id: a.id, url: a.u, game: !!a.g, sec: a.s, name: tr(a.n), all: Object.values(a.n).join(' ').toLowerCase(), icon: own.has(a.id) ? 'prog/' + a.id + '.webp' : a.i.startsWith(HOME) ? a.i : 'icon.png' })),
+    list: () => data.apps.map((a) => ({ id: a.id, url: a.u, game: !!a.g, sec: a.s, name: tr(a.n), all: Object.values(a.n).join(' ').toLowerCase(), img: a.i, icon: own.has(a.id) ? 'prog/' + a.id + '.webp' : a.i.startsWith(HOME) ? a.i : 'icon.png' })),
     section: (s) => tr(data.sec[s] || {}),
     /* true, gdy przyszło coś nowego */
     async refresh() { if (Date.now() - at < 864e5) return false; at = Date.now(); try { const r = await fetch(HOME + 'apps.json', { credentials: 'omit', signal: AbortSignal.timeout(20000) }); if (!r.ok) return false; const c = compact(await r.json()); if (c.apps.length < 20) return false; const same = JSON.stringify(c.apps) === JSON.stringify(data.apps); data = { ...c, v: window.PROGRAMY.v, at }; localStorage.setItem(KEY, JSON.stringify(data)); return !same; } catch { return false; } },

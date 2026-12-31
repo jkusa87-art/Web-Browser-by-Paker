@@ -103,3 +103,7 @@ html.desk.desk.desk body{padding-top:0!important;margin-top:0!important}.desk #t
 .list.ap{max-width:980px}.list.ap h2{margin:18px 0 6px}.list.ap #gry{margin:30px 0 0;font-size:22px}.more.ap{display:inline-flex;align-items:center;gap:6px}.more.ap svg{width:15px;height:15px}.oi{display:inline-flex;align-items:center;gap:6px}.oi img{width:20px;height:20px;object-fit:contain}@media (max-width:700px){.row .oi span{display:none}}
 /* nasze programy mają własny baner na dole, drugi pod nim tylko zabierałby miejsce */
 .desk.swoje #paker-ad,.desk.swoje #paker-fb{display:none!important}html.desk.swoje.paker-ad-on{--paker-ad-h:0px}html.desk.swoje.paker-ad-on body{padding-bottom:0}
+
+/* kafelek programu z menu (osobne okno, skrót) i samo okno programu: bez kart, paska adresu i dolnej belki */
+.aw{position:relative;display:grid;min-width:0}.am{position:absolute;top:2px;right:2px;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:8px;background:none;color:inherit;opacity:0}.aw:hover .am,.am:focus-visible{opacity:.75}.am:hover{opacity:1;background:var(--bg)}.am svg{width:16px;height:16px;stroke-width:3}
+.okno #top,.okno #bar,.okno #marks,.okno #paker-ad,.okno #paker-fb,.okno #paker-bar{display:none!important}html.okno.okno.okno.okno body{padding:0!important;margin:0!important}

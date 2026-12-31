@@ -1,3 +1,16 @@
+## 0.24.0
+
+**Program Paker w osobnym oknie, ze skrótem na pulpicie.**
+
+- Kliknij prawym przyciskiem (albo trzy kropki) na programie lub grze w siatce „Programy” i wybierz „Otwórz w osobnym oknie”. Program działa wtedy bez kart i paska adresu, z własną ikoną.
+- „Utwórz skrót na pulpicie” dodaje ikonę, która od razu otwiera ten program. Na Linuksie program trafia też do menu.
+- Oba polecenia są też w menu ☰, gdy program jest otwarty w karcie.
+- Odnośniki do innych stron otwierają się w zwykłym oknie, gdzie widać adres. Okno pamięta swój rozmiar i pyta przed zamknięciem, gdy program ma niezapisaną pracę.
+
+**Paker apps in their own window.** Right-click an app in the “Apps” grid to open it in a separate window or create a desktop shortcut. Links to other sites open in the normal browser window.
+
+Działa w wersji na komputer. / Available in the computer version.
+
 ## 0.23.1
 
 **Aktualizacja przy otwartej przeglądarce.** Przeglądarka sama się zamyka, a po aktualizacji wraca ze wszystkimi kartami, historią Wstecz/Dalej, przewinięciem i tekstem wpisanym na stronach. Nie zamknie się, gdy trwa pobieranie albo rozmowa, i gdy otwarte jest okno prywatne.

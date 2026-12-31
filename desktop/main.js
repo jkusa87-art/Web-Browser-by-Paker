@@ -22,7 +22,7 @@ const saveDir = require('./lib/paker-folder')('Przeglądarka Internetowa', 'Web 
 const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, socialBar: false, marksBar: true, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', passwords: true, pwNever: [], oldWarned: false, wall: '', sleep: 'auto', family: false, familyAllow: [], familyBlock: [] };
 const cfg = store.get('settings', {}); for (const k in DEFAULTS) if (typeof cfg[k] !== typeof DEFAULTS[k]) cfg[k] = structuredClone(DEFAULTS[k]);
 if (cfg.cookies3) app.commandLine.appendSwitch('enable-features', 'ForceThirdPartyCookieBlockingEnabled'); // obce ciasteczka blokuje sam silnik; ciasteczka partycjonowane (osobne dla każdej strony) działają dalej
-const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {}), pins = store.get('pins', []), PIN = require('./lib/pins'), MARKS = require('./lib/marks'), IMPORT = require('./lib/importer'), PROG = require('./lib/programy');
+const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {}), pins = store.get('pins', []), PIN = require('./lib/pins'), MARKS = require('./lib/marks'), IMPORT = require('./lib/importer'), PROG = require('./lib/programy'), OKNA = require('./lib/okna');
 const vaultFile = path.join(app.getPath('userData'), 'vault.json'), vault = require('./lib/vault')(vaultFile), VAULT = vault.exists(); // sejf włącza się przy starcie programu
 const P = require('./lib/passwords'), pw = P.create(path.join(app.getPath('userData'), 'passwords.json'));
 const family = F.create({ config: () => cfg });
@@ -30,6 +30,7 @@ const family = F.create({ config: () => cfg });
 const iconKey = (u) => { const h = A.host(u); if (h !== 'pakersoft.com' && !/\.github\.io$/.test(h)) return h; try { return (h + '/' + new URL(u).pathname.split('/')[1]).replace(/\/$/, ''); } catch { return h; } };
 let lang = I18N.code(app.getLocale()), shield, updateTo = '', nextId = 1, quitting = false;
 const T = (k, v) => I18N.t(lang, k, v);
+const plain = (w) => !w.priv && !w.app; // zwykłe okno przeglądarki (nie prywatne i nie okno programu)
 const wins = new Set(), liveDownloads = new Map(), asks = new Map(), passed = new Set();
 
 // Strony dostają zwykły identyfikator Chromium; nazwa programu i Electrona psuje działanie części stron.
@@ -209,6 +210,7 @@ class Tab {
     });
     wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit' || quitting || this.wcId !== id) return; this.error = { kind: 'crash', code: d.reason, url: this.url }; this.w.place(); ch(); });
     const guard = (e, u, main) => {
+      if (main && this.leaves(u)) { e.preventDefault(); browse([u]); return; }
       if (/^https?:/i.test(u)) { const x = main && danger(u); if (x) { e.preventDefault(); this.warn(u, x); } return; }
       if (/^(about|blob|data|view-source):/i.test(u)) return;
       e.preventDefault(); if (!/^file:/i.test(u)) this.external(u);
@@ -222,11 +224,12 @@ class Tab {
       if (!/^(https?:|about:blank|blob:)/i.test(d.url) && d.url) { if (!/^(file|data|javascript|chrome):/i.test(d.url)) this.external(d.url); return { action: 'deny' }; }
       if (danger(d.url)) { this.w.add({ url: d.url }); return { action: 'deny' }; }
       // karta zachowuje związek ze stroną, która ją otworzyła – potrzebne np. przy „Zaloguj się przez Google”
-      return { action: 'allow', createWindow: (o) => { const t = new Tab(this.w); t.page = ''; t.from = this; t.ses = this.ses; this.w.tabs.splice(this.w.tabs.indexOf(this) + 1, 0, t); const c = t.make(o); if (d.disposition !== 'background-tab') this.w.select(t.id); ch(); return c; } };
+      return { action: 'allow', createWindow: (o) => { const w = this.w.app ? browse([]) : this.w, t = new Tab(w); t.page = ''; t.from = this; t.ses = this.ses; w.tabs.splice(w.tabs.indexOf(this) + 1 || w.tabs.length, 0, t); const c = t.make(o); if (d.disposition !== 'background-tab') w.select(t.id); w.changed(); return c; } };
     });
     wc.on('close', () => { if (this.wcId === id && !this.fade) this.w.close(this.id); }); wc.on('destroyed', () => { if (this.dead || this.wcId !== id) return; if (this.fade && this.fade.id === id) { this.nap = this.fade.nap; this.asleep(); } else this.w.close(this.id); });
     wc.on('enter-html-full-screen', () => { this.w.htmlFull = this; this.w.win.setFullScreen(true); this.w.place(); });
     wc.on('leave-html-full-screen', () => { if (this.w.htmlFull === this) { this.w.htmlFull = null; this.w.win.setFullScreen(this.w.userFull); this.w.place(); } });
+    wc.on('unresponsive', () => { this.hung = true; }); wc.on('responsive', () => { this.hung = false; });
     wc.on('audio-state-changed', (e) => { this.audible = e.audible; ch(); });
     wc.on('found-in-page', (e, r) => this.w.send('found', { n: r.activeMatchOrdinal, all: r.matches }));
     wc.on('context-menu', (e, p) => this.menu(p)); wc.on('before-input-event', (e, i) => keys(this.w, e, i));
@@ -234,6 +237,8 @@ class Tab {
     wc.on('login', (e, details, auth, cb) => { e.preventDefault(); this.w.ask({ text: T('Logowanie do {n}', { n: auth.host }), login: true, yes: T('OK'), no: T('Anuluj') }).then((r) => (r && typeof r === 'object' ? cb(String(r.user || ''), String(r.pass || '')) : cb())); });
     wc.on('dom-ready', () => { if (cfg.consent === 'ask' || !cfg.adblock || !/^https?:/.test(wc.getURL()) || siteOff(A.host(wc.getURL()))) return; wc.executeJavaScript(CONSENT.replace('__MODE__', cfg.consent)).catch(() => {}); });
   }
+  /* okno programu nie ma paska adresu, więc inne strony otwierają się w zwykłym oknie, gdzie widać, dokąd się weszło */
+  leaves(u) { return !!this.w.app && /^https?:/i.test(u) && !OKNA.inside(this.w.app.home, u); }
   warn(u, x) { if (this.dead) return; if (this.wc) this.wc.stop(); this.error = { kind: 'danger', why: x.why, name: x.name || '', code: A.host(u), url: u }; this.page = ''; this.url = u; this.title = A.host(u); this.going = ''; this.signals = null; this.w.place(); this.w.changed(); }
   judge(url, main, sig) { // sygnały ze strony i jej ramek (np. pole karty w ramce)
     if (!cfg.guard || this.error || this.page || !sig || typeof sig !== 'object') return; const g = this.signals = this.signals || {}; for (const k of ['password', 'card', 'blik', 'pesel', 'phone', 'email']) if (sig[k]) g[k] = true; if (main) { g.text = String(sig.text || ''); g.title = String(sig.title || ''); }
@@ -283,7 +288,7 @@ class Tab {
   wake() {
     if (this.nap && !this.view) { const n = this.nap, u = this.url, x = danger(u); this.nap = null; if (x) return this.warn(u, x); this.store = { origin: n.origin, data: n.store }; this.make(null, u); this.going = u; if (this.zoom) this.wc.setZoomLevel(this.zoom); this.wc.navigationHistory.restore({ entries: n.entries, index: n.index }).catch(() => {}); return; }
     if (this.lazy) { const u = this.lazy; this.lazy = ''; const x = danger(u); if (x) this.warn(u, x); else this.load(u); } }
-  show(page) { this.page = page; if (this.wc) { this.wc.stop(); this.wc.setAudioMuted(true); } this.w.place(); this.w.changed(); }
+  show(page) { if (this.w.app) return void this.go(this.w.app.home); this.page = page; if (this.wc) { this.wc.stop(); this.wc.setAudioMuted(true); } this.w.place(); this.w.changed(); }
   setZoom(step) { if (!this.wc) return; this.zoom = step === 0 ? 0 : Math.max(-5, Math.min(7, this.wc.getZoomLevel() + step * 0.5)); this.wc.setZoomLevel(this.zoom); this.w.changed(); }
   async favicon(list) {
     const u = (list || []).find((x) => /^(https?|data):/.test(x)), h = iconKey(this.url); if (!u) return;
@@ -309,6 +314,7 @@ class Tab {
     if (p.isEditable) m.push({ label: T('Wklej'), role: 'paste' }, { label: T('Zaznacz wszystko'), role: 'selectAll' });
     const sel = p.selectionText.trim().replace(/\s+/g, ' ').slice(0, 300); if (sel) add(T('Wyszukaj „{n}”', { n: sel.length > 30 ? sel.slice(0, 30) + '…' : sel }).replace(/&/g, '&&'), () => this.w.add({ url: A.search(sel, cfg.engine), after: this }));
     if (!m.length || (m.length === 1 && m[0].type)) { m.length = 0; add(T('Wstecz'), () => wc.navigationHistory.goBack(), { enabled: wc.navigationHistory.canGoBack() }); add(T('Dalej'), () => wc.navigationHistory.goForward(), { enabled: wc.navigationHistory.canGoForward() }); add(T('Odśwież'), () => wc.reload()); sep(); add(T('Zapisz stronę jako PDF'), () => this.pdf()); add(T('Drukuj'), () => wc.print()); }
+    if (this.w.app) { sep(); add(T('Otwórz w przeglądarce'), () => browse([this.url])); add(T('Utwórz skrót na pulpicie'), () => shortcut(this.w, this.w.app)); }
     sep(); add(T('Narzędzia dla programistów'), () => wc.inspectElement(p.x, p.y));
     Menu.buildFromTemplate(m).popup({ window: this.w.win });
   }
@@ -335,26 +341,31 @@ const PDF_VIEW = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/';
 /* Windows 10 i 11: karty leżą w samej belce okna, obok przycisków systemu. Starsze systemy i Linux mają zwykłą belkę. */
 const BAR = (WIN >= 10 && !OLD) || (TEST && process.env.PAKER_BELKA) ? 38 : 0;
 class Win {
-  constructor({ priv = false, bounds } = {}) {
-    this.priv = priv; this.tabs = []; this.closed = []; this.rect = { x: 0, y: 110, width: 1280, height: 600 }; this.over = false; this.userFull = false;
+  constructor({ priv = false, bounds, program = null } = {}) {
+    const bar = program ? 0 : BAR; this.app = program; this.priv = priv; this.tabs = []; this.closed = []; this.rect = { x: 0, y: 110, width: 1280, height: 600 }; this.over = false; this.userFull = false;
     this.ses = prepare(priv ? session.fromPartition('private-' + nextId++) : webSession(), priv);
-    this.win = new BaseWindow({ width: 1280, height: 820, minWidth: 480, minHeight: 420, ...bounds, title: I18N.APP[lang], backgroundColor: priv ? '#241b33' : '#eef1f6', icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true, ...(BAR ? { titleBarStyle: 'hidden', titleBarOverlay: { color: priv ? '#ece6f7' : '#eef1f6', symbolColor: '#18233a', height: BAR } } : {}) });
+    this.win = new BaseWindow({ width: 1280, height: 820, minWidth: 480, minHeight: 420, ...bounds, title: program ? program.name : I18N.APP[lang], backgroundColor: priv ? '#241b33' : '#eef1f6', icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true, ...(bar ? { titleBarStyle: 'hidden', titleBarOverlay: { color: priv ? '#ece6f7' : '#eef1f6', symbolColor: '#18233a', height: BAR } } : {}) }); if (program) this.rect.y = 0;
     this.ui = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload-ui.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
     this.ui.setBackgroundColor('#00000000'); this.win.contentView.addChildView(this.ui);
     const c = this.ui.webContents; c.setUserAgent(FULL_UA);
     c.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) this.add({ url }); return { action: 'deny' }; });
     c.on('will-navigate', (e) => { if (e.url.split(/[?#]/)[0] !== UI) e.preventDefault(); }); c.on('before-input-event', (e, i) => keys(this, e, i));
     c.on('context-menu', (e, p) => { if (p.isEditable) Menu.buildFromTemplate([{ label: T('Wytnij'), role: 'cut' }, { label: T('Kopiuj'), role: 'copy' }, { label: T('Wklej'), role: 'paste' }, { label: T('Zaznacz wszystko'), role: 'selectAll' }]).popup({ window: this.win }); });
-    c.loadURL(UI + '?' + (priv ? 'private=1&' : '') + (BAR ? 'belka=1' : ''));
+    c.loadURL(UI + '?' + (priv ? 'private=1&' : '') + (program ? 'okno=1' : bar ? 'belka=1' : ''));
     this.win.on('focus', clipFocus); this.win.on('blur', () => clipBlur(this)); this.win.on('resize', () => this.place()); this.win.on('enter-full-screen', () => this.place());
     this.win.on('leave-full-screen', () => { this.userFull = false; if (this.htmlFull && this.htmlFull.wc) this.htmlFull.wc.executeJavaScript('document.exitFullscreen&&document.exitFullscreen()').catch(() => {}); this.htmlFull = null; this.place(); this.changed(); });
-    this.win.on('close', () => { if (!priv && [...wins].filter((w) => !w.priv).length === 1) saveSession(this); });
+    this.win.on('close', (e) => {
+      if (plain(this) && [...wins].filter(plain).length === 1) saveSession(this); if (!this.app) return;
+      const b = this.win.getNormalBounds(); programs[this.app.id] = { ...programs[this.app.id], w: b.width, h: b.height }; store.save('programs');
+      const t = this.active; if (!quitting && t && t.wc && !t.error && !t.hung && !t.wc.isCrashed()) { e.preventDefault(); t.wc.close({ waitForBeforeUnload: true }); } // program może mieć niezapisaną pracę: najpierw pyta strona, potem znika okno
+    });
     this.win.on('closed', () => { wins.delete(this); for (const t of this.tabs) t.destroy(); for (const [id, a] of asks) if (a.w === this) { asks.delete(id); a.done(null); } if (!this.ui.webContents.isDestroyed()) this.ui.webContents.close({ waitForBeforeUnload: false }); if (priv) { this.ses.clearStorageData().catch(() => {}); for (let i = downloads.length; i--;) if (downloads[i].priv && ![...wins].some((w) => w.priv)) downloads.splice(i, 1); } if (!wins.size) app.quit(); });
     wins.add(this); this.place();
   }
   get active() { return this.tabs.find((t) => t.id === this.activeId); }
   send(name, data) { if (this.ui.webContents.isDestroyed()) return; if (name === 'focus-address' || name === 'find') this.ui.webContents.focus(); this.ui.webContents.send('ui', name, data); }
   add({ url, page, back, after, lazy, title } = {}) {
+    if (this.app && this.tabs.length) { const w = browse([]); return w.add({ url, page }); } // okno programu ma jedną stronę, nowe karty idą do przeglądarki
     const t = new Tab(this, { page, lazy, title }), i = after ? this.tabs.indexOf(after) + 1 : 0; if (i) this.tabs.splice(i, 0, t); else this.tabs.push(t);
     if (!back && !lazy) this.select(t.id); if (url) t.go(url); else if (!back && !lazy) this.send('focus-address'); this.changed(); return t;
   }
@@ -377,7 +388,7 @@ class Win {
     }
     const want = this.over && !full ? 'ui' : 'page'; if (this.top !== want) { this.top = want; this.win.contentView.addChildView(want === 'ui' || !a || !a.shown ? this.ui : a.view); }
   }
-  changed() { if (this.timer) return; this.timer = setTimeout(() => { this.timer = 0; if (this.win.isDestroyed()) return; const a = this.active; this.win.setTitle((a && !a.page && a.title ? a.title + ' – ' : '') + I18N.APP[lang]); this.send('state', { tabs: this.tabs.map((t) => t.state()), active: this.activeId, full: this.userFull, blocked: cfg.blocked, adblock: cfg.adblock, canReopen: this.closed.length > 0 }); }, 30); }
+  changed() { if (this.timer) return; this.timer = setTimeout(() => { this.timer = 0; if (this.win.isDestroyed()) return; const a = this.active; this.win.setTitle(this.app ? this.app.name : (a && !a.page && a.title ? a.title + ' – ' : '') + I18N.APP[lang]); this.send('state', { tabs: this.tabs.map((t) => t.state()), active: this.activeId, full: this.userFull, blocked: cfg.blocked, adblock: cfg.adblock, canReopen: this.closed.length > 0 }); }, 30); }
   ask(o) { return new Promise((done) => { if (this.win.isDestroyed()) return done(null); const id = nextId++; asks.set(id, { w: this, done, o: { id, ...o } }); if (this.ready) this.send('ask', { id, ...o }); }); }
 }
 function saveSession(w) { if (VAULT && !vault.unlocked()) return; store.set('session', cfg.restore ? w.tabs.filter((t) => /^https?:/.test(t.url)).map((t) => ({ url: t.url, title: t.title, on: t.id === w.activeId })) : []); }
@@ -387,7 +398,7 @@ function restoreTabs(w) { const s = cfg.restore ? store.get('session', []) : [];
 async function keepWork() {
   const open = [...wins].filter((w) => !w.win.isDestroyed());
   if (liveDownloads.size || open.some((w) => (w.priv && w.tabs.some((t) => /^https?:/.test(t.url))) || w.tabs.some((t) => t.live))) return false;
-  const normal = open.filter((w) => !w.priv);
+  const normal = open.filter(plain), apps = open.filter((w) => w.app && w.active);
   if (VAULT) { if (vault.unlocked()) { if (normal.length) saveSession(normal[normal.length - 1]); await saveVault(); } }
   else {
     const one = async (t) => {
@@ -400,7 +411,8 @@ async function keepWork() {
       return { url: t.url, title: t.title, on: t.id === t.w.activeId, zoom: t.zoom, nap: nap && nap.entries.length ? nap : null };
     };
     const windows = []; for (const w of normal) windows.push(await Promise.all(w.tabs.filter((t) => /^https?:/.test(t.url)).map(one)));
-    store.set('wznow', { at: Date.now(), windows });
+    const programs = []; for (const w of apps) programs.push({ ...w.app, tab: await one(w.active) });
+    store.set('wznow', { at: Date.now(), windows, programs });
     if (normal.length) saveSession(normal[normal.length - 1]);
     for (const s of [webSession(), fbSession()]) { s.flushStorageData(); await s.cookies.flushStore().catch(() => {}); } await sleepMs(800);
   }
@@ -408,13 +420,14 @@ async function keepWork() {
 }
 function reopenWork(urls) {
   const back = store.get('wznow', {}); if (!Array.isArray(back.windows)) return false;
-  const list = Date.now() - back.at < 86400e3 ? back.windows.filter((x) => Array.isArray(x) && x.length) : []; store.set('wznow', {}); store.flushAll(); if (!list.length) return false;
+  const fresh = Date.now() - back.at < 86400e3, list = fresh ? back.windows.filter((x) => Array.isArray(x) && x.length) : [], apps = fresh && Array.isArray(back.programs) ? back.programs.filter((x) => OKNA.clean(x)) : []; store.set('wznow', {}); store.flushAll(); if (!list.length && !apps.length) return false;
   for (const tabs of list) {
     const w = new Win({ priv: false }); let on = null;
     for (const x of tabs.slice(0, 300)) if (x && /^https?:/.test(x.url)) { const t = w.add({ lazy: x.url, title: String(x.title || '') }); if (x.nap && Array.isArray(x.nap.entries)) { t.nap = x.nap; t.lazy = ''; t.zoom = +x.zoom || 0; } if (x.on) on = t; }
     if (w.tabs.length) w.select((on || w.tabs[0]).id); else w.add({ page: 'home' });
   }
-  const last = [...wins].pop(); for (const u of urls) last.add({ url: u }); return true;
+  if (urls.length) browse(urls);
+  for (const x of apps) openProgram(x, x.tab); return true;
 }
 function openWindow({ priv = false, urls = [], restore = false } = {}) {
   if (priv && cfg.family) { priv = false; say(T('Wyłączone w trybie rodzinnym')); if (!urls.length && wins.size) return [...wins][0]; }
@@ -424,12 +437,55 @@ function openWindow({ priv = false, urls = [], restore = false } = {}) {
   return w;
 }
 
+/* zwykłe okno przeglądarki na wierzchu; gdy działały tylko okna programów, wraca z kartami z ostatniego razu */
+function browse(urls) {
+  let w = [...wins].reverse().find(plain); if (!w && VAULT && !vault.unlocked()) { w = openWindow(); unlock(w, urls); return w; }
+  if (!w) return openWindow({ urls, restore: true }); if (w.win.isMinimized()) w.win.restore(); w.win.focus(); for (const u of urls) w.add({ url: u }); return w;
+}
+
+/* ───── programy Paker w osobnych oknach ───── */
+const programs = store.get('programs', {}); // opis programów otwieranych ze skrótu i rozmiar ich okien
+const programDir = path.join(app.getPath('userData'), 'programy'), programExe = () => process.env.APPIMAGE || process.execPath;
+const programOf = (id) => OKNA.builtin(id, lang) || OKNA.clean(programs[id]);
+function openProgram(x, tab) {
+  const p = OKNA.clean(x); if (!p) return null; const size = programs[p.id] || {}; programs[p.id] = { ...size, ...p }; store.save('programs');
+  const old = [...wins].find((w) => w.app && w.app.id === p.id); if (old) { if (old.win.isMinimized()) old.win.restore(); old.win.focus(); return old; }
+  const home = pakerHome() + p.url.slice(PROG.HOME.length), n = (v, min, d) => (Number.isFinite(v) && v >= min && v < 10000 ? v : d), w = new Win({ program: { ...p, home }, bounds: { width: n(size.w, 480, 1100), height: n(size.h, 420, 780) } });
+  if (tab && /^https?:/.test(tab.url) && OKNA.inside(home, tab.url) && tab.nap && Array.isArray(tab.nap.entries)) { const t = w.add({ lazy: tab.url }); t.nap = tab.nap; t.lazy = ''; t.zoom = +tab.zoom || 0; w.select(t.id); } else w.add({ url: home });
+  dress(w).catch((e) => console.warn('Ikona programu:', e.message)); return w;
+}
+async function programIcon(p) { // { png, ico } w folderze danych albo null, gdy nie ma sieci
+  const png = path.join(programDir, p.id + '.png'), ico = path.join(programDir, p.id + '.ico'); if (fs.existsSync(png) && fs.existsSync(ico)) return { png, ico }; if (!p.icon) return null;
+  const r = await session.fromPartition('filter-lists').fetch(pakerHome() + p.icon.slice(PROG.HOME.length), { signal: AbortSignal.timeout(15000), credentials: 'omit' }); if (!r.ok) return null;
+  const i = nativeImage.createFromBuffer(Buffer.from(await r.arrayBuffer())); if (i.isEmpty()) return null; const at = (n) => i.resize({ width: n, height: n, quality: 'best' }).toPNG();
+  fs.mkdirSync(programDir, { recursive: true }); fs.writeFileSync(ico, OKNA.ico([16, 24, 32, 48, 256].map((n) => [n, at(n)]))); fs.writeFileSync(png, at(256)); return { png, ico };
+}
+const programId = (p) => 'io.github.jkusa87art.webbrowser.' + p.id;
+async function dress(w) { // własna ikona i osobne miejsce na pasku zadań, także po przypięciu
+  const p = w.app, i = await programIcon(p).catch(() => null); if (w.win.isDestroyed()) return; if (i) w.win.setIcon(nativeImage.createFromPath(i.png));
+  if (process.platform === 'win32' && w.win.setAppDetails) w.win.setAppDetails({ appId: programId(p), appIconPath: i ? i.ico : process.execPath, appIconIndex: 0, relaunchCommand: `"${process.execPath}" ${OKNA.ARG}${p.id}`, relaunchDisplayName: p.name });
+}
+async function shortcut(w, x) {
+  const p = OKNA.clean(x); if (!p) return ''; programs[p.id] = { ...programs[p.id], ...p }; store.save('programs'); let f = '';
+  try {
+    const i = await programIcon(p).catch(() => null), dir = app.getPath('desktop'); fs.mkdirSync(dir, { recursive: true });
+    if (process.platform === 'win32') {
+      f = OKNA.place(dir, p.name, '.lnk', (l) => { try { return shell.readShortcutLink(l).args === OKNA.ARG + p.id; } catch { return false; } });
+      if (!shell.writeShortcutLink(f, 'create', { target: process.execPath, args: OKNA.ARG + p.id, cwd: path.dirname(process.execPath), description: p.name, icon: i ? i.ico : process.execPath, iconIndex: 0, appUserModelId: programId(p) })) throw new Error('skrót');
+    } else {
+      const text = OKNA.entry(p, programExe(), i && i.png), mine = (l) => { try { return fs.readFileSync(l, 'utf8').includes(OKNA.ARG + p.id + '\n'); } catch { return false; } }; f = OKNA.place(dir, p.name, '.desktop', mine); fs.writeFileSync(f, text, { mode: 0o755 }); fs.chmodSync(f, 0o755);
+      if (!TEST) { execFile('gio', ['set', f, 'metadata::trusted', 'true'], () => {}); const menu = path.join(app.getPath('home'), '.local/share/applications'); fs.mkdirSync(menu, { recursive: true }); fs.writeFileSync(path.join(menu, 'paker-program-' + p.id + '.desktop'), text); } // część pulpitów Linuksa nie pokazuje ikon, więc program jest też w menu
+    }
+    say(T('Skrót „{n}” jest na pulpicie', { n: p.name }), w); return f;
+  } catch (e) { console.warn('Skrót:', e.message); say(T('Nie udało się utworzyć skrótu.'), w); return ''; }
+}
+
 /* ───── skróty klawiszowe ───── */
 function keys(w, e, i) {
   if (i.type !== 'keyDown' || w.win.isDestroyed()) return; const c = i.control || i.meta, s = i.shift, a = w.active, k = i.key.toLowerCase(), wc = a && !a.page && a.wc;
   let f = null;
   if (c && !i.alt) {
-    if (k === 't') f = () => (s ? reopen(w) : w.add()); else if (k === 'w') f = () => a && w.close(a.id); else if (k === 'n') f = () => openWindow({ priv: s });
+    if (k === 't') f = () => (s ? reopen(w) : w.add()); else if (k === 'w') f = () => (w.app ? w.win.close() : a && w.close(a.id)); else if (k === 'n') f = () => openWindow({ priv: s });
     else if (k === 'l') f = () => w.send('focus-address'); else if (k === 'r') f = () => reload(a, s); else if (k === 'f' && !s) f = () => w.send('find'); else if (k === 'd' && !s) f = () => mark(w);
     else if (k === 'h' && !s) f = () => toPage(w, 'history'); else if (k === 'j' && !s) f = () => toPage(w, 'downloads'); else if (k === 'b') f = s ? () => { cfg.marksBar = !cfg.marksBar; store.save('settings'); for (const x of wins) x.send('cfg', publicCfg()); } : () => toPage(w, 'bookmarks'); else if (k === 'p' && !s) f = () => wc && wc.print(); else if (k === 'i' && s) f = () => wc && wc.toggleDevTools();
     else if (k === 'tab') f = () => { const n = w.tabs.length, x = w.tabs.indexOf(a); w.select(w.tabs[(x + (s ? n - 1 : 1)) % n].id); };
@@ -473,6 +529,8 @@ const COMMANDS = {
   show: (w, p) => { if (p === 'home') { if (w.active) w.active.show('home'); } else if (['bookmarks', 'history', 'downloads', 'passwords', 'import', 'apps'].includes(p)) toPage(w, p); },
   openIn: (w, id, app) => { const d = downloads.find((x) => x.id === id); if (d && d.state === 'done' && PROG.forFile(d.path).includes(app)) return openIn(w, d.path, app); },
   pdfIn: (w, app) => { const t = w.active; if (t && t.wc && !t.page && ['pdf-reader', 'pdf-editor'].includes(app)) return pdfIn(w, t, app); },
+  program: (w, p) => !!openProgram(p), shortcut: (w, p) => shortcut(w, p),
+  programMenu: (w, p) => { if (!OKNA.clean(p)) return; Menu.buildFromTemplate([{ label: T('Otwórz w nowej karcie'), click: () => w.add({ url: p.url, after: w.active }) }, ...(w.priv ? [] : [{ label: T('Otwórz w osobnym oknie'), click: () => openProgram(p) }]), { type: 'separator' }, { label: T('Utwórz skrót na pulpicie'), click: () => shortcut(w, p) }]).popup({ window: w.win }); },
   mark: (w) => mark(w), window: (w, priv) => { openWindow({ priv: !!priv }); }, full: (w) => toggleFull(w),
   print: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.print(); }, pdf: (w) => { if (w.active) return w.active.pdf(); }, devtools: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.openDevTools(); }, zoom: (w, s) => { if (w.active && [-1, 0, 1].includes(s)) w.active.setZoom(s); },
   find: (w, s, o) => { const t = w.active; if (!t || !t.wc) return; if (!s) t.wc.stopFindInPage('clearSelection'); else t.wc.findInPage(String(s).slice(0, 500), { forward: !o || o.forward !== false, findNext: !!(o && o.first) }); },
@@ -580,9 +638,9 @@ async function oldNotice() { const w = [...wins][0]; if (w && (await w.ask({ tex
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   Menu.setApplicationMenu(null);
-  app.on('second-instance', (e, argv) => { const u = urlsFrom(argv), w = [...wins].reverse().find((x) => !x.priv); if (argv.includes('--private')) return void openWindow({ priv: true, urls: u }); if (!w) return void openWindow({ urls: u }); if (w.win.isMinimized()) w.win.restore(); w.win.focus(); u.forEach((x) => w.add({ url: x })); if (!u.length) w.add(); });
+  app.on('second-instance', (e, argv) => { const u = urlsFrom(argv), had = [...wins].some(plain), p = programOf(OKNA.argOf(argv)); if (argv.includes('--private')) return void openWindow({ priv: true, urls: u }); if (p) return void openProgram(p); const w = browse(u); if (had && !u.length) w.add(); });
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', (e) => { quitting = true; if (vault.unlocked() && !vaultDone) { e.preventDefault(); saveVault().catch(() => {}).finally(() => { vaultDone = true; app.quit(); }); } const w = [...wins].reverse().find((x) => !x.priv); if (w) saveSession(w); store.flushAll(); });
+  app.on('before-quit', (e) => { quitting = true; if (vault.unlocked() && !vaultDone) { e.preventDefault(); saveVault().catch(() => {}).finally(() => { vaultDone = true; app.quit(); }); } const w = [...wins].reverse().find(plain); if (w) saveSession(w); store.flushAll(); });
   app.on('will-quit', () => { cfg.blocked = Math.round(cfg.blocked); store.save('settings'); store.flushAll(); });
   // Nieprawidłowy certyfikat zawsze zatrzymuje stronę – nie ma obejścia.
   app.on('certificate-error', (e, wc, url, err, cert, cb) => { e.preventDefault(); cb(false); });
@@ -591,10 +649,11 @@ else {
     lang = I18N.code(app.getLocale());
     shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', gate, rewrite: (u) => family.safeUrl(u), headers: (u) => ({ ...family.headers(u), ...(GOOGLE.test(A.host(u)) ? { 'User-Agent': FULL_UA } : {}) }), isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
     loadGuard(); const urls = urlsFrom(process.argv);
-    if (VAULT) unlock(openWindow(), urls); else if (process.argv.includes('--private') || !reopenWork(urls)) openWindow({ urls, restore: true, priv: process.argv.includes('--private') });
+    const priv = process.argv.includes('--private'), prog = priv || urls.length ? null : programOf(OKNA.argOf(process.argv)), back = !VAULT && !priv && reopenWork(urls);
+    if (prog) openProgram(prog); else if (VAULT) unlock(openWindow(), urls); else if (!back) openWindow({ urls, restore: true, priv });
     require('./wznowienie.js')(app, keepWork);
     setInterval(() => napTabs(), 60e3); if (OLD && !cfg.oldWarned && ((!TEST && WIN && WIN < 10) || process.env.PAKER_OLD === 'notice')) oldNotice(); if (!TEST) setTimeout(tidyMarks, 1200);
     if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1500); setInterval(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1800e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); }
   });
 }
-module.exports = { keepWork, reopenWork, tidyMarks, bookmarks, napTabs, napAfter, fetchText, wins, openWindow, vault, saveVault, refreshGuard, danger, pw, pwLock, clipFocus, clipBlur, sizes: () => [cert.size, threats.size, family.size()], shield: () => shield, cfg, store };
+module.exports = { ruszaj: () => { quitting = false; }, browse, openProgram, programOf, keepWork, reopenWork, tidyMarks, bookmarks, napTabs, napAfter, fetchText, wins, openWindow, vault, saveVault, refreshGuard, danger, pw, pwLock, clipFocus, clipBlur, sizes: () => [cert.size, threats.size, family.size()], shield: () => shield, cfg, store };
