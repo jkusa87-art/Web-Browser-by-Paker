@@ -19,7 +19,7 @@ const UI = pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href;
 const REPO = 'jkusa87-art/Web-Browser-by-Paker';
 const store = require('./lib/store')(app.getPath('userData'));
 const saveDir = require('./lib/paker-folder')('Przeglądarka Internetowa', 'Web Browser');
-const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, socialBar: false, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', passwords: true, pwNever: [], oldWarned: false, wall: '', sleep: 'auto', family: false, familyAllow: [], familyBlock: [] };
+const DEFAULTS = { engine: 'google', adblock: true, consent: 'reject', restore: true, off: [], perms: {}, blocked: 0, guard: true, social: true, socialAds: true, socialBar: false, marksBar: true, fbBox: true, fbMoved: false, cookies3: true, dns: 'quad9', passwords: true, pwNever: [], oldWarned: false, wall: '', sleep: 'auto', family: false, familyAllow: [], familyBlock: [] };
 const cfg = store.get('settings', {}); for (const k in DEFAULTS) if (typeof cfg[k] !== typeof DEFAULTS[k]) cfg[k] = structuredClone(DEFAULTS[k]);
 if (cfg.cookies3) app.commandLine.appendSwitch('enable-features', 'ForceThirdPartyCookieBlockingEnabled'); // obce ciasteczka blokuje sam silnik; ciasteczka partycjonowane (osobne dla każdej strony) działają dalej
 const bookmarks = store.get('bookmarks', []), history = store.get('history', []), downloads = store.get('downloads', []), icons = store.get('icons', {}), pins = store.get('pins', []), PIN = require('./lib/pins'), MARKS = require('./lib/marks'), IMPORT = require('./lib/importer');
@@ -279,7 +279,7 @@ class Tab {
     try {
       let s = u; if (!/^data:/.test(u)) { const r = await (this.ses || this.w.ses).fetch(u, { signal: AbortSignal.timeout(8000) }), type = (r.headers.get('content-type') || 'image/x-icon').split(';')[0]; if (!r.ok || !/^image\//.test(type)) return; const b = Buffer.from(await r.arrayBuffer()); if (b.length > 60000) return; s = `data:${type};base64,${b.toString('base64')}`; }
       if (!/^data:image\//.test(s) || s.length > 90000 || h !== A.host(this.url)) return; this.icon = s; this.w.changed();
-      if (!this.w.priv) { icons[h] = s; const k = Object.keys(icons); if (k.length > 400) delete icons[k[0]]; store.save('icons'); }
+      if (!this.w.priv) { icons[h] = s; const k = Object.keys(icons); if (k.length > 1500) delete icons[k[0]]; store.save('icons'); }
     } catch { /* bez ikony */ }
   }
   remember() {
@@ -317,18 +317,20 @@ let napRun = false;
 async function napTabs(now = Date.now(), limit = napAfter()) { if (napRun) return; napRun = true; try { for (const w of wins) for (const t of [...w.tabs].sort((a, b) => (a.awake || 0) - (b.awake || 0))) { if (!t.awake) t.awake = now; if (now - t.awake >= limit) await t.sleep(); } } catch (e) { console.warn('Usypianie:', e.message); } napRun = false; }
 
 /* ───── okno ───── */
+/* Windows 10 i 11: karty leżą w samej belce okna, obok przycisków systemu. Starsze systemy i Linux mają zwykłą belkę. */
+const BAR = (WIN >= 10 && !OLD) || (TEST && process.env.PAKER_BELKA) ? 38 : 0;
 class Win {
   constructor({ priv = false, bounds } = {}) {
-    this.priv = priv; this.tabs = []; this.closed = []; this.rect = { x: 0, y: 132, width: 1280, height: 600 }; this.over = false; this.userFull = false;
+    this.priv = priv; this.tabs = []; this.closed = []; this.rect = { x: 0, y: 110, width: 1280, height: 600 }; this.over = false; this.userFull = false;
     this.ses = prepare(priv ? session.fromPartition('private-' + nextId++) : webSession(), priv);
-    this.win = new BaseWindow({ width: 1280, height: 820, minWidth: 480, minHeight: 420, ...bounds, title: I18N.APP[lang], backgroundColor: priv ? '#241b33' : '#eef1f6', icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true });
+    this.win = new BaseWindow({ width: 1280, height: 820, minWidth: 480, minHeight: 420, ...bounds, title: I18N.APP[lang], backgroundColor: priv ? '#241b33' : '#eef1f6', icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true, ...(BAR ? { titleBarStyle: 'hidden', titleBarOverlay: { color: priv ? '#ece6f7' : '#eef1f6', symbolColor: '#18233a', height: BAR } } : {}) });
     this.ui = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload-ui.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
     this.ui.setBackgroundColor('#00000000'); this.win.contentView.addChildView(this.ui);
     const c = this.ui.webContents; c.setUserAgent(FULL_UA);
     c.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) this.add({ url }); return { action: 'deny' }; });
     c.on('will-navigate', (e) => { if (e.url.split(/[?#]/)[0] !== UI) e.preventDefault(); }); c.on('before-input-event', (e, i) => keys(this, e, i));
     c.on('context-menu', (e, p) => { if (p.isEditable) Menu.buildFromTemplate([{ label: T('Wytnij'), role: 'cut' }, { label: T('Kopiuj'), role: 'copy' }, { label: T('Wklej'), role: 'paste' }, { label: T('Zaznacz wszystko'), role: 'selectAll' }]).popup({ window: this.win }); });
-    c.loadURL(UI + (priv ? '?private=1' : ''));
+    c.loadURL(UI + '?' + (priv ? 'private=1&' : '') + (BAR ? 'belka=1' : ''));
     this.win.on('focus', clipFocus); this.win.on('blur', () => clipBlur(this)); this.win.on('resize', () => this.place()); this.win.on('enter-full-screen', () => this.place());
     this.win.on('leave-full-screen', () => { this.userFull = false; if (this.htmlFull && this.htmlFull.wc) this.htmlFull.wc.executeJavaScript('document.exitFullscreen&&document.exitFullscreen()').catch(() => {}); this.htmlFull = null; this.place(); this.changed(); });
     this.win.on('close', () => { if (!priv && [...wins].filter((w) => !w.priv).length === 1) saveSession(this); });
@@ -380,7 +382,7 @@ function keys(w, e, i) {
   if (c && !i.alt) {
     if (k === 't') f = () => (s ? reopen(w) : w.add()); else if (k === 'w') f = () => a && w.close(a.id); else if (k === 'n') f = () => openWindow({ priv: s });
     else if (k === 'l') f = () => w.send('focus-address'); else if (k === 'r') f = () => reload(a, s); else if (k === 'f' && !s) f = () => w.send('find'); else if (k === 'd' && !s) f = () => mark(w);
-    else if (k === 'h' && !s) f = () => toPage(w, 'history'); else if (k === 'j' && !s) f = () => toPage(w, 'downloads'); else if (k === 'b' && !s) f = () => toPage(w, 'bookmarks'); else if (k === 'p' && !s) f = () => wc && wc.print(); else if (k === 'i' && s) f = () => wc && wc.toggleDevTools();
+    else if (k === 'h' && !s) f = () => toPage(w, 'history'); else if (k === 'j' && !s) f = () => toPage(w, 'downloads'); else if (k === 'b') f = s ? () => { cfg.marksBar = !cfg.marksBar; store.save('settings'); for (const x of wins) x.send('cfg', publicCfg()); } : () => toPage(w, 'bookmarks'); else if (k === 'p' && !s) f = () => wc && wc.print(); else if (k === 'i' && s) f = () => wc && wc.toggleDevTools();
     else if (k === 'tab') f = () => { const n = w.tabs.length, x = w.tabs.indexOf(a); w.select(w.tabs[(x + (s ? n - 1 : 1)) % n].id); };
     else if (/^[1-9]$/.test(k)) f = () => { const t = k === '9' ? w.tabs[w.tabs.length - 1] : w.tabs[k - 1]; if (t) w.select(t.id); };
     else if (k === '=' || k === '+') f = () => a && a.setZoom(1); else if (k === '-') f = () => a && a.setZoom(-1); else if (k === '0') f = () => a && a.setZoom(0);
@@ -393,7 +395,15 @@ const reopen = (w) => { const x = w.closed.pop(); if (x) { const t = w.add({ url
 function nav(t, d) { if (!t) return; if (t.page && d < 0 && t.url && t.wc) { t.page = ''; t.w.place(); t.w.changed(); return; } const n = t.wc && t.wc.navigationHistory; if (!n) return; if (t.error && d < 0 && t.error.kind === 'danger') { t.error = null; t.url = t.wc.getURL(); if (!t.url) t.page = 'home'; t.w.place(); t.w.changed(); return; } if (d < 0 ? n.canGoBack() : n.canGoForward()) { const i = n.getActiveIndex() + d, x = n.getEntryAtIndex(i); if (x && t.stray(x.url)) return t.move('', i); t.error = null; d < 0 ? n.goBack() : n.goForward(); } }
 function reload(t, hard) { if (!t || t.page) return; if (t.error) { const u = t.error.url; t.error = null; if (t.wc && !t.wc.isCrashed()) t.go(u); else { if (t.wc) t.wc.reload(); else t.go(u); t.w.place(); t.w.changed(); } return; } if (t.wc) hard ? t.wc.reloadIgnoringCache() : t.wc.reload(); }
 function toPage(w, page) { const a = w.active; if (a && a.page) { a.show(page); } else { const t = w.tabs.find((x) => x.page === page); if (t) w.select(t.id); else w.add({ page }); } }
-function mark(w) { const t = w.active; if (!t || t.page || !/^https?:/.test(t.url)) return; const i = bookmarks.findIndex((b) => b.url === t.url); if (i >= 0) bookmarks.splice(i, 1); else bookmarks.unshift({ url: t.url, title: t.title || A.host(t.url), t: Date.now() }); store.save('bookmarks'); for (const x of wins) { x.changed(); x.send('lists'); } }
+function mark(w) { const t = w.active; if (!t || t.page || !/^https?:/.test(t.url)) return; const i = bookmarks.findIndex((b) => b.url === t.url); if (i >= 0) bookmarks.splice(i, 1); else bookmarks.push({ url: t.url, title: t.title || A.host(t.url), t: Date.now(), b: true }); marked(); }
+function marked() { store.save('bookmarks'); for (const x of wins) { x.changed(); x.send('lists'); } }
+/* Zakładki zaimportowane w starszej wersji straciły układ folderów: jeśli ta sama przeglądarka nadal tu jest, układamy je tak jak w niej. Raz. */
+function tidyMarks() {
+  if (cfg.tidy) return; cfg.tidy = true; store.save('settings'); const lost = new Set(bookmarks.filter((x) => MARKS.old(x) && x.f).map((x) => MARKS.key(x.url))); if (!lost.size) return; let best = null;
+  for (const src of IMPORT.sources()) try { const m = IMPORT.read(src, app.getPath('userData')).marks, n = new Set(m.map((x) => MARKS.key(x.url)).filter((k) => lost.has(k))).size; if (!best || n > best.n) best = { src, m, n }; } catch (e) { console.warn('Zakładki', e.message); }
+  if (!best || best.n * 2 < lost.size) return; const have = new Set(bookmarks.map((x) => MARKS.key(x.url))); MARKS.addMarks(bookmarks, best.m.filter((x) => have.has(MARKS.key(x.url)))); addIcons(best.src); marked();
+}
+function addIcons(src) { const want = new Set(bookmarks.map((x) => A.host(x.url)).filter((h) => h && !icons[h])), got = IMPORT.icons(src, want, A.host, app.getPath('userData')); Object.assign(icons, got); store.save('icons'); }
 
 /* ───── polecenia interfejsu ───── */
 const pick = (x) => ({ url: x.url, title: x.title || A.host(x.url), t: x.t, icon: icons[A.host(x.url)] || '' });
@@ -431,8 +441,9 @@ const COMMANDS = {
   pinPut: (w, old, v) => { const r = PIN.put(pins, String(old || ''), v); if (r) say(r === 'max' ? T('Skrótów może być najwyżej {n}.', { n: PIN.MAX }) : T('To nie wygląda na adres strony.'), w); else store.save('pins'); return !r; }, pinDel: (w, u) => { PIN.remove(pins, u); store.save('pins'); }, pinLeft: (w, u) => { PIN.left(pins, u); store.save('pins'); },
   pinPage: (w) => { const t = w.active; if (t && !t.page && /^https?:/.test(t.url) && COMMANDS.pinPut(w, '', { url: t.url, title: PIN.short(t.title, t.url) })) say(T('Dodano do skrótów na stronie startowej'), w); },
   wall: () => store.get('wall', {}).img || '', wallSet: (w, id, img) => { if (!PIN.WALLS.includes(id) || (id === 'own' && !PIN.picture(img))) return false; store.set('wall', id === 'own' ? { img } : {}); cfg.wall = id; store.save('settings'); return true; },
-  bookmarks: () => MARKS.grouped(bookmarks).map((x) => ({ ...pick(x), f: x.f || '' })), history: (w, q) => { q = String(q || '').toLowerCase(); return history.filter((x) => !q || (x.title + ' ' + x.url).toLowerCase().includes(q)).slice(0, 500).map(pick); },
-  unmark: (w, u) => { const i = bookmarks.findIndex((b) => b.url === u); if (i >= 0) bookmarks.splice(i, 1); store.save('bookmarks'); w.changed(); }, forget: async (w, u, t) => { if (cfg.family && !(await parent(w))) return; const i = history.findIndex((x) => x.url === u && x.t === t); if (i >= 0) history.splice(i, 1); store.save('history'); },
+  bookmarks: () => bookmarks.map((x, i) => ({ ...pick(x), i, f: x.f || '', ...MARKS.at(x) })), markEdit: (w, i, u, v) => { const r = MARKS.edit(bookmarks, i, u, v); if (r) marked(); else say(T('To nie wygląda na adres strony.'), w); return r; }, markFolder: (w, to, name) => { const n = MARKS.folder(bookmarks, to, name); if (n) marked(); return n; }, markMove: (w, what, to, before) => { const r = MARKS.move(bookmarks, what, to, before); if (r) marked(); return r; },
+  chrome: (w, color, symbolColor) => { if (BAR && [color, symbolColor].every((c) => /^#[0-9a-f]{6}$/i.test(c))) try { w.win.setTitleBarOverlay({ color, symbolColor, height: BAR }); } catch { /* bez belki */ } }, history: (w, q) => { q = String(q || '').toLowerCase(); return history.filter((x) => !q || (x.title + ' ' + x.url).toLowerCase().includes(q)).slice(0, 500).map(pick); },
+  unmark: (w, u, i) => { if (MARKS.remove(bookmarks, u, i)) marked(); }, forget: async (w, u, t) => { if (cfg.family && !(await parent(w))) return; const i = history.findIndex((x) => x.url === u && x.t === t); if (i >= 0) history.splice(i, 1); store.save('history'); },
   clear: async (w, what) => {
     if (cfg.family && !(await parent(w))) return false;
     if (what === 'history') { history.length = 0; store.save('history'); const inUse = new Set(bookmarks.concat(pins).map((b) => A.host(b.url))); for (const k in icons) if (!inUse.has(k)) delete icons[k]; store.save('icons'); store.set('session', []); for (const x of wins) { x.closed = []; x.changed(); } }
@@ -444,12 +455,12 @@ const COMMANDS = {
   importRun: async (w, id) => {
     const src = IMPORT.sources().find((x) => x.id === id); if (!src) return false; let r; const tmp = app.getPath('userData');
     try { r = IMPORT.read(src, tmp); } catch (e) { console.warn('Import', e.message); say(T('Nie udało się odczytać danych. Zamknij {n} i spróbuj ponownie.', { n: src.name }), w); return false; }
-    const m = MARKS.addMarks(bookmarks, r.marks), h = MARKS.addHistory(history, r.history, 8000); store.save('bookmarks'); store.save('history'); w.changed(); say(T('Zaimportowano: zakładki {m}, historia {h}', { m, h }), w); return { m, h };
+    const m = MARKS.addMarks(bookmarks, r.marks), h = MARKS.addHistory(history, r.history, 8000); addIcons(src); store.save('history'); marked(); say(T('Zaimportowano: zakładki {m}, historia {h}', { m, h }), w); return { m, h };
   },
   importFile: async (w) => {
     const r = TEST ? { filePaths: [path.join(TEST, 'zakladki.html')] } : await dialog.showOpenDialog(w.win, { properties: ['openFile'], filters: [{ name: 'HTML', extensions: ['html', 'htm'] }] }), f = r.filePaths[0]; if (!f) return false; let m;
     try { if (fs.statSync(f).size > 5e7) throw new Error('za duży'); m = MARKS.addMarks(bookmarks, MARKS.parse(fs.readFileSync(f, 'utf8'))); } catch { say(T('To nie jest plik z zakładkami.'), w); return false; }
-    store.save('bookmarks'); w.changed(); say(T('Zaimportowano: zakładki {m}, historia {h}', { m, h: 0 }), w); return { m, h: 0 };
+    marked(); say(T('Zaimportowano: zakładki {m}, historia {h}', { m, h: 0 }), w); return { m, h: 0 };
   },
   download: (w, act, id) => {
     if (act === 'clear') { downloads.splice(0, downloads.length, ...downloads.filter((d) => liveDownloads.has(d.id) || (d.priv && !w.priv))); keepDownloads(); return tell('downloads', true); }
@@ -459,7 +470,7 @@ const COMMANDS = {
     if (act === 'open' && d.state === 'done') { if (RISKY.test(d.path)) openRisky(w, d); else shell.openPath(d.path); }
     tell('downloads', true);
   },
-  cfg: async (w, k, v) => { if ((k === 'adblock' || k === 'social') && !v && cfg.family && !(await parent(w))) return publicCfg(); if (k === 'familyAllow' && typeof v === 'string' && (await parent(w))) cfg.familyAllow = cfg.familyAllow.filter((x) => x !== v); if (k === 'engine' && Object.hasOwn(A.ENGINES, v)) cfg.engine = v; if (k === 'sleep' && ['auto', '5', '60', 'off'].includes(v)) cfg.sleep = v; if (k === 'consent' && ['reject', 'ask', 'accept'].includes(v)) cfg.consent = v; if (['adblock', 'restore', 'social', 'socialAds', 'socialBar', 'cookies3', 'passwords'].includes(k) && typeof v === 'boolean') cfg[k] = v; if (k === 'cookies3') say(T('Zmiana zadziała po ponownym uruchomieniu przeglądarki.'), w); if (k === 'dns' && (v === 'off' || Object.hasOwn(DNS, v))) { cfg.dns = v; applyDns(); } if (k === 'fbBox' && typeof v === 'boolean' && v !== cfg.fbBox) { await moveBox(v); cfg.fbBox = v; for (const x of wins) for (const t of x.tabs) if (t.wc && t.stray(t.url)) t.move('', t.wc.navigationHistory.getActiveIndex()); } if (k === 'perm' && typeof v === 'string') delete cfg.perms[v]; store.save('settings'); for (const x of wins) x.changed(); return publicCfg(); },
+  cfg: async (w, k, v) => { if ((k === 'adblock' || k === 'social') && !v && cfg.family && !(await parent(w))) return publicCfg(); if (k === 'familyAllow' && typeof v === 'string' && (await parent(w))) cfg.familyAllow = cfg.familyAllow.filter((x) => x !== v); if (k === 'engine' && Object.hasOwn(A.ENGINES, v)) cfg.engine = v; if (k === 'sleep' && ['auto', '5', '60', 'off'].includes(v)) cfg.sleep = v; if (k === 'consent' && ['reject', 'ask', 'accept'].includes(v)) cfg.consent = v; if (['adblock', 'restore', 'social', 'socialAds', 'socialBar', 'marksBar', 'cookies3', 'passwords'].includes(k) && typeof v === 'boolean') cfg[k] = v; if (k === 'cookies3') say(T('Zmiana zadziała po ponownym uruchomieniu przeglądarki.'), w); if (k === 'dns' && (v === 'off' || Object.hasOwn(DNS, v))) { cfg.dns = v; applyDns(); } if (k === 'fbBox' && typeof v === 'boolean' && v !== cfg.fbBox) { await moveBox(v); cfg.fbBox = v; for (const x of wins) for (const t of x.tabs) if (t.wc && t.stray(t.url)) t.move('', t.wc.navigationHistory.getActiveIndex()); } if (k === 'perm' && typeof v === 'string') delete cfg.perms[v]; store.save('settings'); for (const x of wins) x.changed(); return publicCfg(); },
   /* hasła: lista dla otwartej strony, wypełnianie, generator i strona „Hasła” */
   keys: async (w) => { const t = w.active, fs1 = t ? t.frames() : []; if (!fs1.length) return null; if (pw.exists() && !(await pwOpen(w))) return null; const seen = new Set(), list = []; if (!pw.locked()) for (const f of fs1) { const m = pw.match(f.f.url); for (const [l, near] of [[m.exact, false], [m.near, true]]) for (const e of l) if (!seen.has(e.id)) { seen.add(e.id); list.push({ id: e.id, user: e.user, site: e.site, near }); } } return { list: list.slice(0, 30), pass: fs1.some((f) => f.kind !== 'user') }; },
   fill: async (w, id) => {
@@ -487,7 +498,7 @@ const COMMANDS = {
   lists: async () => { await Promise.all([shield.refresh(true), refreshGuard(true)]); return publicCfg(); },
   setDefault: () => { if (WIN === 6) execFile('control.exe', ['/name', 'Microsoft.DefaultPrograms', '/page', 'pageDefaultProgram']); else if (WIN >= 10) shell.openExternal('ms-settings:defaultapps?registeredAppMachine=' + encodeURIComponent('Web Browser by Paker')); else { app.setAsDefaultProtocolClient('http'); app.setAsDefaultProtocolClient('https'); say(T('Gotowe')); } },
 };
-const publicCfg = () => ({ portable: !!PORTABLE, own: OLD || !!PORTABLE, engine: cfg.engine, adblock: cfg.adblock, consent: cfg.consent, restore: cfg.restore, sleep: cfg.sleep, off: cfg.off, perms: Object.keys(cfg.perms), lists: shield.date(), guard: cfg.guard, social: cfg.social, socialAds: cfg.socialAds, socialBar: cfg.socialBar, fbBox: cfg.fbBox, cookies3: cfg.cookies3, dns: cfg.dns, passwords: cfg.passwords, family: cfg.family, familyAllow: cfg.familyAllow, vault: VAULT });
+const publicCfg = () => ({ portable: !!PORTABLE, own: OLD || !!PORTABLE, engine: cfg.engine, adblock: cfg.adblock, consent: cfg.consent, restore: cfg.restore, sleep: cfg.sleep, off: cfg.off, perms: Object.keys(cfg.perms), lists: shield.date(), guard: cfg.guard, social: cfg.social, socialAds: cfg.socialAds, socialBar: cfg.socialBar, marksBar: cfg.marksBar, fbBox: cfg.fbBox, cookies3: cfg.cookies3, dns: cfg.dns, passwords: cfg.passwords, family: cfg.family, familyAllow: cfg.familyAllow, vault: VAULT });
 function restart() { store.flushAll(); if (TEST) { app.emit('paker-restart'); return; } app.relaunch(); quitting = true; app.quit(); }
 ipcMain.handle('ui', (e, cmd, ...a) => { const w = [...wins].find((x) => x.ui.webContents === e.sender); if (!w || !e.senderFrame || e.senderFrame !== e.sender.mainFrame || e.senderFrame.url.split(/[?#]/)[0] !== UI || !Object.hasOwn(COMMANDS, cmd)) return null; return COMMANDS[cmd](w, ...a); });
 const S = require('./lib/oszustwa'), lib = (f) => fs.readFileSync(path.join(__dirname, 'lib', f), 'utf8').trim(), SOCIAL = lib('oszustwa.js') + '\n;' + lib('social.js'), GOOD = G.BRANDS.flatMap((b) => b.ok).filter((d) => d.includes('.')).concat('gov.pl', 'google.com', 'youtube.com', 'youtu.be', 'pakersoft.com'), end = TEST ? '(com|org|pl|test)' : '(com|org|pl)';
@@ -530,8 +541,8 @@ else {
     shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', gate, rewrite: (u) => family.safeUrl(u), headers: (u) => ({ ...family.headers(u), ...(GOOGLE.test(A.host(u)) ? { 'User-Agent': FULL_UA } : {}) }), isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
     loadGuard(); const urls = urlsFrom(process.argv);
     if (VAULT) unlock(openWindow(), urls); else openWindow({ urls, restore: true, priv: process.argv.includes('--private') });
-    setInterval(() => napTabs(), 60e3); if (OLD && !cfg.oldWarned && ((!TEST && WIN && WIN < 10) || process.env.PAKER_OLD === 'notice')) oldNotice();
+    setInterval(() => napTabs(), 60e3); if (OLD && !cfg.oldWarned && ((!TEST && WIN && WIN < 10) || process.env.PAKER_OLD === 'notice')) oldNotice(); if (!TEST) setTimeout(tidyMarks, 1200);
     if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1500); setInterval(() => { refreshGuard().catch(() => {}); shield.refresh(); }, 1800e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); }
   });
 }
-module.exports = { napTabs, napAfter, fetchText, wins, openWindow, vault, saveVault, refreshGuard, danger, pw, pwLock, clipFocus, clipBlur, sizes: () => [cert.size, threats.size, family.size()], shield: () => shield, cfg, store };
+module.exports = { tidyMarks, bookmarks, napTabs, napAfter, fetchText, wins, openWindow, vault, saveVault, refreshGuard, danger, pw, pwLock, clipFocus, clipBlur, sizes: () => [cert.size, threats.size, family.size()], shield: () => shield, cfg, store };

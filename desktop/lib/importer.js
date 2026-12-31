@@ -29,17 +29,30 @@ function query(file, tmp, jobs) { // działająca przeglądarka trzyma plik, wi�
 const EPOCH = 11644473600000; // Chrome liczy mikrosekundy od 1601 roku
 function chromeMarks(file) {
   const out = [], r = json(file).roots || {};
-  const walk = (n, f, deep) => { for (const x of (n && n.children) || []) { if (x.type === 'url') out.push({ url: x.url, title: x.name, t: Math.max(0, Math.round(+x.date_added / 1000 - EPOCH) || 0), f }); else if (deep < 30) walk(x, x.name || f, deep + 1); } };
-  for (const k of ['bookmark_bar', 'other', 'synced', ...Object.keys(r).filter((k) => !['bookmark_bar', 'other', 'synced', 'trash'].includes(k))]) if (r[k] && typeof r[k] === 'object') walk(r[k], '', 0);
+  const walk = (n, b, d) => { for (const x of (n && n.children) || []) { if (x.type === 'url') out.push({ url: x.url, title: x.name, t: Math.max(0, Math.round(+x.date_added / 1000 - EPOCH) || 0), b, d }); else if (d.length < 30) walk(x, b, x.name ? d.concat(x.name) : d); } };
+  for (const k of ['bookmark_bar', 'other', 'synced', ...Object.keys(r).filter((k) => !['bookmark_bar', 'other', 'synced', 'trash'].includes(k))]) if (r[k] && typeof r[k] === 'object') walk(r[k], k === 'bookmark_bar', []);
   return out;
 }
+function foxMarks(all) { // drzewo folderów Firefoksa; etykiety (tags) to nie foldery
+  const kids = new Map(), out = []; for (const x of all) { if (!kids.has(x.parent)) kids.set(x.parent, []); kids.get(x.parent).push(x); }
+  const walk = (id, b, d) => { for (const x of kids.get(id) || []) { if (x.type === 1) out.push({ url: x.url, title: x.title, t: x.t, b, d }); else if (d.length < 30) walk(x.id, b, x.title ? d.concat(x.title) : d); } };
+  for (const g of ['toolbar_____', 'menu________', 'unfiled_____', 'mobile______']) { const r = all.find((x) => x.guid === g); if (r) walk(r.id, g === 'toolbar_____', []); } return out;
+}
+/* ikony stron z tej samej przeglądarki, żeby zakładki wyglądały znajomo; tylko dla podanych adresów */
+function icons(src, hosts, host, tmp) {
+  const f = path.join(src.id, 'Favicons'), out = {}; if (src.fox || !sql || !hosts.size || !fs.existsSync(f)) return out; const dir = fs.mkdtempSync(path.join(tmp, 'import-')); let db;
+  try {
+    const to = path.join(dir, 'x.sqlite'); fs.copyFileSync(f, to); if (fs.existsSync(f + '-journal')) fs.copyFileSync(f + '-journal', to + '-journal'); db = new sql.DatabaseSync(to); const want = new Map(); for (const x of db.prepare('SELECT page_url u, icon_id i FROM icon_mapping').iterate()) { const h = host(x.u); if (hosts.has(h) && !want.has(h)) want.set(h, x.i); }
+    const q = db.prepare('SELECT image_data d FROM favicon_bitmaps WHERE icon_id=? AND length(image_data) BETWEEN 60 AND 20000 ORDER BY abs(width-32) LIMIT 1'); for (const [h, i] of want) { const r = q.get(i), b = r && Buffer.from(r.d); if (b && b.readUInt32BE(0) === 0x89504e47) out[h] = 'data:image/png;base64,' + b.toString('base64'); }
+  } catch { /* bez ikon też dobrze */ } finally { try { if (db) db.close(); } catch { /* zamknięta */ } fs.rmSync(dir, { recursive: true, force: true }); } return out;
+}
 function read(src, tmp) {
-  if (src.fox) { const [marks, history] = query(path.join(src.id, 'places.sqlite'), tmp, [
-    "SELECT p.url url, b.title title, b.dateAdded/1000 t, CASE WHEN d.guid IN ('menu________','toolbar_____','unfiled_____','mobile______') THEN '' ELSE d.title END f FROM moz_bookmarks b JOIN moz_places p ON p.id=b.fk JOIN moz_bookmarks d ON d.id=b.parent LEFT JOIN moz_bookmarks g ON g.id=d.parent WHERE b.type=1 AND coalesce(g.guid,'')<>'tags________' ORDER BY b.parent,b.position LIMIT 20000",
-    'SELECT url, title, last_visit_date/1000 t FROM moz_places WHERE hidden=0 AND last_visit_date>0 ORDER BY last_visit_date DESC LIMIT 8000']); return { marks, history }; }
+  if (src.fox) { const [all, history] = query(path.join(src.id, 'places.sqlite'), tmp, [
+    'SELECT b.id id, b.parent parent, b.type type, b.guid guid, b.title title, b.dateAdded/1000 t, p.url url FROM moz_bookmarks b LEFT JOIN moz_places p ON p.id=b.fk WHERE b.type IN (1,2) ORDER BY b.parent,b.position LIMIT 60000',
+    'SELECT url, title, last_visit_date/1000 t FROM moz_places WHERE hidden=0 AND last_visit_date>0 ORDER BY last_visit_date DESC LIMIT 8000']); return { marks: foxMarks(all), history }; }
   let marks = [], history = []; const b = path.join(src.id, 'Bookmarks'), h = path.join(src.id, 'History');
   if (fs.existsSync(b)) marks = chromeMarks(b);
   if (sql && fs.existsSync(h)) [history] = query(h, tmp, [`SELECT url, title, last_visit_time/1000-${EPOCH} t FROM urls WHERE hidden=0 AND last_visit_time>0 ORDER BY last_visit_time DESC LIMIT 8000`]);
   return { marks, history };
 }
-module.exports = { roots, sources, read, chromeMarks, sql: () => sql };
+module.exports = { roots, sources, read, icons, chromeMarks, sql: () => sql };

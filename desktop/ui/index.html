@@ -4,13 +4,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Safe Browser by Paker</title>
 <link rel="stylesheet" href="style.css"><script src="i18n.js"></script><script src="start.js"></script></head>
 <body>
-<header><img src="icon.png" alt="" width="32" height="32"><div class="brand"><span id="name"></span><small id="tag"></small></div><select id="lang" hidden></select></header>
-<nav id="tabs" role="tablist"></nav>
+<div id="top"><header><img src="icon.png" alt="" width="32" height="32"><div class="brand"><span id="name"></span><small id="tag"></small></div><select id="lang" hidden></select></header>
+<nav id="tabs" role="tablist"></nav></div>
 <div id="bar">
   <button id="back" class="ic"></button><button id="fwd" class="ic"></button><button id="rel" class="ic"></button><button id="hom" class="ic"></button>
   <form id="addr"><button type="button" id="lock"></button><input id="url" autocomplete="off" spellcheck="false" autocapitalize="off"><span id="zoom" hidden></span><button type="button" id="key" class="in" hidden></button><button type="button" id="star" class="in"></button><button type="button" id="shield" class="in"><span></span></button></form>
   <button id="dl" class="ic"></button><button id="menu" class="ic"></button>
 </div>
+<div id="marks" hidden></div>
 <form id="find" hidden><input id="fq"><span id="fn"></span><button type="button" class="ic" id="fp"></button><button type="submit" class="ic" id="fx"></button><button type="button" class="ic" id="fc"></button></form>
 <main id="view"><section id="page" hidden></section><section id="err" hidden></section></main>
 <section id="got" role="status" hidden></section>
