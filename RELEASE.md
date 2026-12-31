@@ -1,3 +1,9 @@
+## 0.22.1
+
+**Aktualizacja przy otwartej przeglądarce.** Przeglądarka sama się zamyka, a po aktualizacji wraca ze wszystkimi kartami, historią Wstecz/Dalej, przewinięciem i tekstem wpisanym na stronach. Nie zamknie się, gdy trwa pobieranie albo rozmowa, i gdy otwarte jest okno prywatne.
+
+**Updating while the browser is open.** The browser closes by itself and comes back with all tabs, back/forward history, scroll position and text typed into pages. It will not close during a download or a call, or while a private window is open.
+
 ## 0.22.0
 
 **Więcej miejsca na stronę i zakładki jak w Chrome.**
