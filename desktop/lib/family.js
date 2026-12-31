@@ -1,7 +1,9 @@
 'use strict';
 /* Tryb rodzinny: listy stron dla dorosłych i hazardu, bezpieczne wyszukiwanie, słowa w adresie. Hasło rodzica jest zapisane tylko jako skrót. */
 const crypto = require('crypto');
-const H = 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/', S = 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/';
+/* Listy HaGeZi: 31.12.2026 konto autora zniknęło z GitHuba, dlatego bierzemy je z jego kopii na GitLabie, a w razie kłopotów z następnych adresów. */
+const FROM = ['https://gitlab.com/hagezi/mirror/-/raw/main/dns-blocklists/wildcard/', 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/'], H = FROM[0], mirrors = (u) => (u.startsWith(H) ? FROM.map((x) => x + u.slice(H.length)) : [u]);
+const S = 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/';
 const LISTS = [H + 'nsfw-onlydomains.txt', S + 'gambling-only/hosts', H + 'nosafesearch-onlydomains.txt', H + 'doh-vpn-proxy-bypass-onlydomains.txt'];
 /* Przemoc i drastyczne nagrania: nie ma na to utrzymywanej listy, więc jest krótka własna. */
 const OWN = 'bestgore.fun documentingreality.com kaotic.com theync.com crazyshit.com goregrish.com seegore.com livegore.com efukt.com watchpeopledie.tv hoodsite.com deathaddict.co runthegauntlet.org 4chan.org 4channel.org 8kun.top chaturbate.com omegle.com ome.tv onlyfans.com fansly.com pornhub.com xvideos.com xnxx.com xhamster.com redtube.com youporn.com showup.tv zbiornik.com roksa.pl odloty.pl datezone.com stripchat.com bongacams.com livejasmin.com totalcasino.pl sts.pl efortuna.pl superbet.pl betclic.pl betfan.pl fuksiarz.pl lvbet.pl etoto.pl totolotek.pl'.split(' ');
@@ -32,4 +34,4 @@ function create({ config }) {
 }
 const seal = (pass) => { const salt = crypto.randomBytes(16); return { salt: salt.toString('base64'), hash: crypto.scryptSync(pass, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 1 << 26 }).toString('base64') }; };
 const opens = (s, pass) => { try { const h = Buffer.from(s.hash, 'base64'); return h.length === 32 && crypto.timingSafeEqual(h, crypto.scryptSync(String(pass), Buffer.from(s.salt, 'base64'), 32, { N: 32768, r: 8, p: 1, maxmem: 1 << 26 })); } catch { return false; } };
-module.exports = { create, LISTS, parse, has, seal, opens };
+module.exports = { create, LISTS, HAGEZI: H, mirrors, parse, has, seal, opens };

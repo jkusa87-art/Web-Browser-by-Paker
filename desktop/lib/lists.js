@@ -13,7 +13,7 @@ const LOCAL = [['https://raw.githubusercontent.com/MajkiIT/polish-ads-filter/mas
 const COOKIES = [[U + 'thirdparties/easylist-cookies.txt', need, 0], [U + 'filters/annoyances-cookies.txt', extra, 1], [B + 'brave-lists/brave-cookie-specific.txt', extra, 1], [B + 'brave-lists/brave-elc-resources.txt', extra, 1], [B + 'brave-lists/brave-cookie-notice-blocker-exceptions.txt', extra, 1]];
 const RESOURCES = { brave: 'https://raw.githubusercontent.com/brave/adblock-resources/master/dist/resources.json', ublock: 'https://raw.githubusercontent.com/ghostery/adblocker/master/packages/adblocker/assets/ublock-origin/resources.json' };
 /* Strony oszustów: lista CERT Polska oraz listy HaGeZi (oszustwa, fałszywe sklepy, wyłudzenia, wirusy; GPL-3.0). */
-const CERT = 'https://hole.cert.pl/domains/v2/domains.txt', THREATS = ['https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/fake-onlydomains.txt'];
+const CERT = 'https://hole.cert.pl/domains/v2/domains.txt', THREATS = ['tif.mini', 'fake'].map((x) => require('./family').HAGEZI + x + '-onlydomains.txt');
 
 /* Warunki „!#if” z list uBlock: silnik ich nie zna, więc zostawiamy tylko część dla przeglądarki Chromium na komputerze. */
 const TRUE = new Set(['ext_ublock', 'env_chromium', 'cap_user_stylesheet', 'env_edge']);

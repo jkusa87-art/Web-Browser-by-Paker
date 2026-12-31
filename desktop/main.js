@@ -31,7 +31,8 @@ const T = (k, v) => I18N.t(lang, k, v);
 const wins = new Set(), liveDownloads = new Map(), asks = new Map(), passed = new Set();
 
 // Strony dostają zwykły identyfikator Chromium; nazwa programu i Electrona psuje działanie części stron.
-const FULL_UA = app.userAgentFallback;
+const FULL_UA = app.userAgentFallback; // strona logowania Google odrzuca program, który podaje się za Chrome; gdy przedstawiamy się pełną, prawdziwą nazwą, wpuszcza
+const GOOGLE = new RegExp('^accounts\\.(google|youtube)\\.(com' + (process.env.PAKER_TEST_DIR ? '|test' : '') + ')$');
 app.userAgentFallback = FULL_UA.replace(/\s\S*(web-browser-by-paker|WebBrowserbyPaker)\/\S+/i, '').replace(/\sElectron\/\S+/, '');
 
 const winOf = (wc) => { for (const w of wins) if (w.ui.webContents === wc || w.tabs.some((t) => t.wc === wc)) return w; return null; };
@@ -47,7 +48,7 @@ function loadGuard() { const c = F.parse(readList('cert.txt')), t = [0, 1].flatM
 async function refreshGuard(force) {
   const want = [[L.CERT, 'cert.txt', 100]].concat(L.THREATS.map((u, i) => [u, `threat-${i}.txt`, 1000])); if (cfg.family) want.push(...F.LISTS.map((u, i) => [u, `family-${i}.txt`, 10])); fs.mkdirSync(gfile('.'), { recursive: true });
   const due = want.filter(([, n]) => { try { return force || Date.now() - fs.statSync(gfile(n)).mtimeMs > (n === 'cert.txt' ? 1 : 12) * 3600e3; } catch { return true; } }); // lista CERT co godzinę: nowe strony oszustów żyją krótko
-  let got = 0; for (const [u, n, min] of due) try { const s = await fetchText(u); if (F.parse(s).length < min) throw new Error('za krótka lista'); fs.writeFileSync(gfile(n), s); got++; } catch (e) { console.warn('Lista', n, e.message); } if (got) loadGuard();
+  let got = 0; for (const [src, n, min] of due) for (const u of F.mirrors(src)) try { const s = await fetchText(u); if (F.parse(s).length < min) throw new Error('za krótka lista'); fs.writeFileSync(gfile(n), s); got++; break; } catch (e) { console.warn('Lista', n, e.message); } if (got) loadGuard();
 }
 /* Powód zatrzymania strony albo null. Decyzja „otwórz mimo to” działa do zamknięcia programu i nie dotyczy trybu rodzinnego. */
 function danger(url) {
@@ -526,7 +527,7 @@ else {
   app.whenReady().then(async () => {
     applyDns(); powerMonitor.on('lock-screen', pwLock); powerMonitor.on('suspend', pwLock); if (!cfg.fbMoved) { if (cfg.fbBox && !VAULT) await moveBox(true).catch((e) => console.warn('Facebook:', e.message)); cfg.fbMoved = true; store.save('settings'); }
     lang = I18N.code(app.getLocale());
-    shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', gate, rewrite: (u) => family.safeUrl(u), headers: (u) => family.headers(u) || {}, isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
+    shield = require('./lib/shield').create({ dir: app.getPath('userData'), fetchText, enabled: () => cfg.adblock, cookies: () => cfg.consent === 'reject', gate, rewrite: (u) => family.safeUrl(u), headers: (u) => ({ ...family.headers(u), ...(GOOGLE.test(A.host(u)) ? { 'User-Agent': FULL_UA } : {}) }), isOff: siteOff, onBlocked: (id, url) => { cfg.blocked++; store.save('settings'); const t = tabOf(id); if (t) { t.blocked++; if (TEST) (t.log = t.log || []).push(url); t.w.changed(); } } });
     loadGuard(); const urls = urlsFrom(process.argv);
     if (VAULT) unlock(openWindow(), urls); else openWindow({ urls, restore: true, priv: process.argv.includes('--private') });
     setInterval(() => napTabs(), 60e3); if (OLD && !cfg.oldWarned && ((!TEST && WIN && WIN < 10) || process.env.PAKER_OLD === 'notice')) oldNotice();
