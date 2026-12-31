@@ -26,7 +26,7 @@ header small{display:block;font-size:12px;color:var(--dim);white-space:nowrap;ov
 #lock,.in{flex:none;height:28px;min-width:28px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 6px;border:0;border-radius:99px;background:none}#lock:hover,.in:hover{background:var(--hover)}#lock.bad{color:var(--bad)}#lock.ok{color:var(--ok)}
 #key{color:var(--brand-ink)}#star.on{color:var(--brand)}#shield{color:var(--brand-ink);font-weight:700;font-size:12px}#shield.off{color:var(--dim)}#zoom{font-size:12px;padding:0 6px;color:var(--dim);cursor:pointer}
 svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.fill svg{fill:currentColor}
-#view{flex:1;min-height:0;position:relative}
+#mid{flex:1;min-height:0;display:flex}#view{flex:1;min-width:0;min-height:0;position:relative}
 #page,#err{position:absolute;inset:0;background:var(--bg);overflow:auto;padding:18px}
 .pop{position:fixed;z-index:3000;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:6px;max-width:calc(100vw - 16px)}
 #pop{width:300px;max-height:calc(100vh - 150px);overflow:auto}.mi{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:4px 10px;border:0;border-radius:9px;background:none;text-align:left}.mi:hover,.mi:focus-visible,.mi.sel{background:var(--hover)}.mi:disabled{opacity:.4}.mi span{flex:1;min-width:0}.mi kbd{font:12px system-ui;color:var(--dim)}.pop hr{border:0;border-top:1px solid var(--line);margin:5px 8px}
@@ -107,3 +107,9 @@ html.desk.desk.desk body{padding-top:0!important;margin-top:0!important}.desk #t
 /* kafelek programu z menu (osobne okno, skrót) i samo okno programu: bez kart, paska adresu i dolnej belki */
 .aw{position:relative;display:grid;min-width:0}.am{position:absolute;top:2px;right:2px;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:8px;background:none;color:inherit;opacity:0}.aw:hover .am,.am:focus-visible{opacity:.75}.am:hover{opacity:1;background:var(--bg)}.am svg{width:16px;height:16px;stroke-width:3}
 .okno #top,.okno #bar,.okno #marks,.okno #paker-ad,.okno #paker-fb,.okno #paker-bar{display:none!important}html.okno.okno.okno.okno body{padding:0!important;margin:0!important}
+
+/* panel boczny; tło ma tylko nagłówek, bo program leży pod przezroczystym interfejsem */
+#side{flex:none;display:flex;flex-direction:column;min-width:0;max-width:60%}#sview{flex:1;min-height:0;position:relative}#shead{flex:none;display:flex;align-items:center;gap:2px;height:38px;padding:0 6px;background:var(--card);border-bottom:1px solid var(--line)}#shead .ic{width:30px;height:30px}#shead .ic svg{width:17px;height:17px}
+#sname{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--ink);font-weight:600;text-align:left}#sname:hover,#sname:focus-visible{background:var(--hover)}#sname img{width:20px;height:20px;object-fit:contain}#sname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#sname svg{flex:none;width:14px;height:14px}
+#split{flex:none;width:6px;background:var(--line);cursor:col-resize;touch-action:none}#split:hover,#split:focus-visible{background:var(--brand);outline:0}#panel.on{color:var(--brand-ink);background:var(--hover)}
+.serr{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;padding:16px;background:var(--bg);text-align:center}.serr p{margin:0;font-weight:600}.serr small{color:var(--dim);overflow-wrap:anywhere}

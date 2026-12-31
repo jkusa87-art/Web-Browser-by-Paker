@@ -1,3 +1,16 @@
+## 0.25.0
+
+**Panel boczny: program Paker obok strony.**
+
+- Nowy przycisk obok „Programy” otwiera panel, np. z Notatnikiem, żeby robić notatki podczas czytania. Przeglądarka pamięta ostatnio wybrany program i szerokość panelu.
+- Kliknij nazwę programu w panelu, żeby wybrać inny program lub grę. Szerokość zmieniasz, przeciągając krawędź.
+- Panel zostaje na miejscu, gdy przełączasz karty. Odnośniki z panelu otwierają się w karcie.
+- Przed zamknięciem panelu lub okna przeglądarka pyta, jeśli program ma niezapisaną pracę. Po aktualizacji panel wraca w to samo miejsce.
+
+**Side panel: a Paker app next to the page.** Use the new button next to “Apps” to keep Notepad or any other app open while you browse. Click its name to switch apps and drag the edge to resize.
+
+Działa w wersji na komputer. / Available in the computer version.
+
 ## 0.24.0
 
 **Program Paker w osobnym oknie, ze skrótem na pulpicie.**

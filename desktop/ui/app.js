@@ -1,6 +1,7 @@
 'use strict';
 const $ = (id) => document.getElementById(id), S = window.STATE = { tabs: [], cfg: { off: [], perms: [] }, engines: {}, downloads: [], update: '' };
 const I = {
+  panel: 'M4 5h16v14H4zM14 5v14',
   dots: 'M12 5.500v.1M12 12v.1M12 18.500v.1',
   apps: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   check: 'M5 12.5l4.5 4.5L19 7.5',
@@ -15,11 +16,12 @@ const PAGES = { home: ['Nowa karta', 'home'], bookmarks: ['Zakładki', 'star'], 
 const pic = (src, alt = 'globe') => { if (!src) return svg(alt); const i = el('img', { src, alt: '' }); i.onerror = () => i.replaceWith(svg(alt)); return i; };
 
 /* ───── nakładki: gdy coś jest otwarte nad stroną, interfejs wychodzi przed kartę ───── */
-let wasOver = false;
-function over() { const on = !!document.getElementById('paker-set') || ['sugg', 'pop', 'ask'].some((x) => !$(x).hidden) || !!(window.PakerKlawiatura && window.PakerKlawiatura.active); if (on !== wasOver) { wasOver = on; app.call('over', on); if (!on && document.activeElement !== $('url')) app.call('page'); } }
+let wasOver = false, sizing = false;
+function over() { const on = sizing || !!document.getElementById('paker-set') || ['sugg', 'pop', 'ask'].some((x) => !$(x).hidden) || !!(window.PakerKlawiatura && window.PakerKlawiatura.active); if (on !== wasOver) { wasOver = on; app.call('over', on); if (!on && document.activeElement !== $('url')) app.call('page'); } }
 window.overlays = over; new MutationObserver(over).observe(document.body, { childList: true }); for (const x of ['sugg', 'pop', 'ask']) new MutationObserver(over).observe($(x), { attributes: true, attributeFilter: ['hidden'] });
-function rect() { const r = $('view').getBoundingClientRect(); app.call('rect', { x: r.x, y: r.y, width: r.width, height: r.height }); }
-new ResizeObserver(rect).observe($('view')); addEventListener('resize', rect);
+function rect() { const r = $('view').getBoundingClientRect(); app.call('rect', { x: r.x, y: r.y, width: r.width, height: r.height }); if (!window.ANDROID) sideRect(); }
+function sideRect() { const r = $('sview').getBoundingClientRect(); app.call('sideRect', { x: r.x, y: r.y, width: r.width, height: r.height }); }
+new ResizeObserver(rect).observe($('view')); if (!window.ANDROID) new ResizeObserver(sideRect).observe($('sview')); addEventListener('resize', rect);
 let popFor = null; function closePop() { $('pop').hidden = true; popFor = null; }
 function openPop(btn, kids, left) { $('pop').classList.toggle('pg', left === 'pg'); if (popFor === btn) return closePop(); const p = $('pop'); p.replaceChildren(...kids); p.hidden = false; popFor = btn; const r = btn.getBoundingClientRect(); p.style.top = (r.bottom + 6 + p.offsetHeight > innerHeight && r.top > innerHeight / 2 ? Math.max(8, r.top - p.offsetHeight - 6) : r.bottom + 6) + 'px'; p.style.left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, left === true ? r.left : r.right - p.offsetWidth)) + 'px'; const f = p.querySelector('button:not(:disabled),input'); if (f) f.focus({ focusVisible: false }); }
 addEventListener('mousedown', (e) => { if (popFor && !$('pop').contains(e.target) && !popFor.contains(e.target)) closePop(); if (!$('sugg').hidden && !$('sugg').contains(e.target) && !$('addr').contains(e.target)) $('sugg').hidden = true; }, true);
@@ -93,7 +95,7 @@ $('menu').onclick = () => { const t = act(), page = !!t.page || !!t.error; openP
   !page && mi('plus', T('Dodaj do skrótów'), () => app.call('pinPage')), mi('star', T('Zakładki'), () => app.call('show', 'bookmarks'), 'Ctrl+B'), mi('clock', T('Historia'), () => app.call('show', 'history'), 'Ctrl+H'), mi('dl', T('Pobrane'), () => app.call('show', 'downloads'), 'Ctrl+J'), window.ANDROID && mi('apps', T('Programy'), () => app.call('show', 'apps')), mi('key', T('Hasła'), () => app.call('show', 'passwords')), mi('undo', T('Importuj dane'), () => app.call('show', 'import')), el('hr'),
   !window.ANDROID && el('div', { class: 'zr' }, [el('span', {}, T('Powiększenie')), el('button', { type: 'button', class: 'ic', 'aria-label': '−', disabled: page, onclick: () => app.call('zoom', -1) }, '−'), el('b', { id: 'zv' }, (t.zoom || 100) + '%'), el('button', { type: 'button', class: 'ic', 'aria-label': '+', disabled: page, onclick: () => app.call('zoom', 1) }, '+')]),
   !window.ANDROID && !page && isPdf(t.url) && ['pdf-reader', 'pdf-editor'].map((id) => mi('pdf', T('Otwórz w: {n}', { n: appName(id) }), () => app.call('pdfIn', id))), !window.ANDROID && !page && isPdf(t.url) && el('hr'),
-  !window.ANDROID && !page && appAt(t.url) && [!PRIVATE && mi('win', T('Otwórz w osobnym oknie'), () => app.call('program', appInfo(appAt(t.url)))), mi('dl', T('Utwórz skrót na pulpicie'), () => app.call('shortcut', appInfo(appAt(t.url)))), el('hr')],
+  !window.ANDROID && !page && appAt(t.url) && [mi('panel', T('Otwórz w panelu bocznym'), () => app.call('side', appInfo(appAt(t.url)))), !PRIVATE && mi('win', T('Otwórz w osobnym oknie'), () => app.call('program', appInfo(appAt(t.url)))), mi('dl', T('Utwórz skrót na pulpicie'), () => app.call('shortcut', appInfo(appAt(t.url)))), el('hr')],
   mi('find', T('Znajdź na stronie'), openFind, 'Ctrl+F', page), mi('print', T('Drukuj'), () => app.call('print'), 'Ctrl+P', page), mi('pdf', T('Zapisz stronę jako PDF'), () => app.call('pdf'), '', page), window.ANDROID && mi('gift', T('Udostępnij'), () => app.call('share'), '', page), window.ANDROID && mi('win', T('Wersja na komputer'), () => app.call('desktop'), '', page), window.ANDROID && mi('menu', T('Ustawienia programu'), openSettings), !window.ANDROID && mi('full', T('Pełny ekran'), () => app.call('full'), 'F11'), !window.ANDROID && mi('code', T('Narzędzia dla programistów'), () => app.call('devtools'), 'F12', page), el('hr'), mi('help', T('Jak to działa'), howTo)].flat().filter(Boolean)); };
 
 /* ───── szukanie na stronie ───── */
@@ -154,7 +156,29 @@ function drawApps() {
   $('page').replaceChildren(el('div', { class: 'list ap' }, [el('div', { class: 'lh' }, [el('h1', {}, T('Programy')), q]), box])); fill(''); if (appsAt) { appsAt = ''; const h = document.getElementById('gry'); if (h) h.scrollIntoView(); }
   Programy.refresh().then((n) => { if (n && box.isConnected) fill(q.value); });
 }
-$('apps').onclick = () => ($('pop').hidden || !$('pop').classList.contains('pg') ? appsPop() : closePop());
+$('apps').onclick = () => (popFor === $('apps') && !$('pop').hidden ? closePop() : appsPop());
+/* panel boczny: program Paker obok strony; sam program rysuje main.js w miejscu #sview */
+const sideTile = (a) => el('button', { type: 'button', class: 'at', title: a.name, onclick: () => { closePop(); app.call('side', appInfo(a)); } }, [el('img', { src: a.icon, alt: '', loading: 'lazy' }), el('span', {}, a.name)]);
+function sidePop() {
+  const g = el('div', { class: 'ag' }), fill = (v) => { const f = appFind(v) || Programy.list().slice().sort((a, b) => a.game - b.game); g.replaceChildren(...(f.length ? f.map(sideTile) : [none()])); }, q = el('input', { type: 'search', placeholder: T('Szukaj programu'), 'aria-label': T('Szukaj programu'), autocomplete: 'off', spellcheck: 'false', oninput: () => fill(q.value), onkeydown: (e) => { const a = e.key === 'Enter' && appFind(q.value); if (a && a[0]) { closePop(); app.call('side', appInfo(a[0])); } } });
+  fill(''); openPop($('sname'), [q, g], 'pg'); q.focus();
+}
+let sideAt = ''; const sideW = (v, save) => { const w = Math.round(Math.max(280, Math.min(v, innerWidth * 0.6))); $('side').style.width = w + 'px'; $('split').setAttribute('aria-valuenow', w); if (save) try { localStorage.setItem('paker-panel-w', w); } catch { /* bez pamięci */ } };
+function drawSide() {
+  if (window.ANDROID) return; const s = S.side; $('side').hidden = $('split').hidden = !s; $('panel').classList.toggle('on', !!s); $('panel').setAttribute('aria-pressed', String(!!s)); const now = s ? JSON.stringify([s.id, s.error, LANG]) : ''; if (now === sideAt) return; sideAt = now; if (!s) return;
+  const a = Programy.list().find((x) => x.id === s.id); $('sname').replaceChildren(el('img', { src: a ? a.icon : s.icon, alt: '' }), el('span', {}, a ? a.name : s.name), svg('down'));
+  $('sview').replaceChildren(...(s.error ? [el('div', { class: 'serr' }, [el('p', {}, T('Nie można otworzyć strony')), el('small', {}, s.error), el('button', { type: 'button', class: 'btn main', onclick: () => app.call('sideReload') }, T('Spróbuj ponownie'))])] : []));
+}
+if (window.ANDROID) for (const x of ['panel', 'split', 'side']) $(x).remove(); else {
+  let w = 0; try { w = +localStorage.getItem('paker-panel-w'); } catch { /* bez pamięci */ } sideW(w || 400); const width = () => $('side').getBoundingClientRect().width;
+  $('panel').onclick = () => app.call(...(S.side ? ['sideClose'] : ['side', true])); $('sx').onclick = () => app.call('sideClose'); $('sname').onclick = () => (popFor === $('sname') && !$('pop').hidden ? closePop() : sidePop());
+  $('swin').onclick = async () => { const s = S.side; if (s && (await app.call('program', { id: s.id, url: s.url, name: s.name, icon: s.icon }))) app.call('sideClose'); };
+  $('sview').addEventListener('pointerdown', () => setTimeout(() => { if (!wasOver) app.call('sideFocus'); }, 60)); // kliknięcie, które zamknęło menu lub podpowiedzi, od razu wraca do programu
+  /* w czasie zmiany szerokości interfejs jest nad stronami, żeby nie zabrały myszy */
+  const end = () => { if (!sizing) return; sizing = false; sideW(width(), true); over(); };
+  $('split').onpointerdown = (e) => { if (e.button) return; e.preventDefault(); sizing = true; $('split').setPointerCapture(e.pointerId); over(); }; $('split').onpointermove = (e) => { if (sizing) sideW(innerWidth - e.clientX - 3); }; $('split').onpointerup = $('split').onpointercancel = $('split').onlostpointercapture = end; $('split').ondblclick = () => sideW(400, true);
+  $('split').onkeydown = (e) => { const d = { ArrowLeft: 24, ArrowRight: -24 }[e.key]; if (d) { e.preventDefault(); sideW(width() + d, true); } };
+}
 
 /* ───── zakładki: pasek z folderami i strona „Zakładki” ───── */
 let BM = null, bmAt = { b: true, d: [] }, bmQ = '', bmDrag = null;
@@ -250,10 +274,10 @@ function drawError() {
 }
 
 /* ───── całość ───── */
-function draw() { document.documentElement.classList.toggle('full', !!S.full); document.documentElement.classList.toggle('swoje', !act().page && !act().error && host(act().url) === 'pakersoft.com'); if (!drag) drawTabs(); drawBar(); drawPage(); drawError(); if (popFor === $('menu') && $('zv')) $('zv').textContent = (act().zoom || 100) + '%'; }
+function draw() { document.documentElement.classList.toggle('full', !!S.full); document.documentElement.classList.toggle('swoje', (!!S.side && !S.side.error) || (!act().page && !act().error && host(act().url) === 'pakersoft.com')); drawSide(); if (!drag) drawTabs(); drawBar(); drawPage(); drawError(); if (popFor === $('menu') && $('zv')) $('zv').textContent = (act().zoom || 100) + '%'; }
 function texts() {
   document.documentElement.lang = LANG; $('name').textContent = PakerI18n.APP[LANG]; $('tag').textContent = PRIVATE ? T('Tryb prywatny') : T('mniej reklam, mniej oszustw'); document.title = PakerI18n.APP[LANG];
-  label($('back'), T('Wstecz') + ' (Alt+←)', 'back'); label($('fwd'), T('Dalej') + ' (Alt+→)', 'fwd'); label($('hom'), T('Strona startowa'), 'home'); label($('dl'), T('Pobrane') + ' (Ctrl+J)', 'dl'); label($('apps'), T('Programy'), 'apps'); label($('menu'), T('Menu'), 'menu'); label($('fp'), T('Wstecz'), 'up'); label($('fx'), T('Dalej'), 'down'); label($('fc'), T('Zamknij'), 'x');
+  label($('back'), T('Wstecz') + ' (Alt+←)', 'back'); label($('fwd'), T('Dalej') + ' (Alt+→)', 'fwd'); label($('hom'), T('Strona startowa'), 'home'); label($('dl'), T('Pobrane') + ' (Ctrl+J)', 'dl'); label($('apps'), T('Programy'), 'apps'); if (!window.ANDROID) { label($('panel'), T('Panel boczny'), 'panel'); label($('swin'), T('Otwórz w osobnym oknie'), 'win'); label($('sx'), T('Zamknij panel'), 'x'); $('sname').title = T('Wybierz program'); $('split').setAttribute('aria-label', T('Szerokość panelu')); } label($('menu'), T('Menu'), 'menu'); label($('fp'), T('Wstecz'), 'up'); label($('fx'), T('Dalej'), 'down'); label($('fc'), T('Zamknij'), 'x');
   $('url').placeholder = T('Szukaj albo wpisz adres'); $('url').setAttribute('aria-label', T('Szukaj albo wpisz adres')); $('fq').placeholder = T('Znajdź na stronie');
 }
 const ls = $('lang'); ls.append(...['system', ...PakerI18n.CODES].map((c) => el('option', { value: c }, c))); try { ls.value = localStorage.getItem('paker-lang') || 'system'; } catch { ls.value = 'system'; } if (!ls.value) ls.value = 'system';

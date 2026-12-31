@@ -38,8 +38,9 @@ const FULL_UA = app.userAgentFallback; // strona logowania Google odrzuca progra
 const GOOGLE = new RegExp('^accounts\\.(google|youtube)\\.(com' + (process.env.PAKER_TEST_DIR ? '|test' : '') + ')$');
 app.userAgentFallback = FULL_UA.replace(/\s\S*(web-browser-by-paker|WebBrowserbyPaker)\/\S+/i, '').replace(/\sElectron\/\S+/, '');
 
-const winOf = (wc) => { for (const w of wins) if (w.ui.webContents === wc || w.tabs.some((t) => t.wc === wc)) return w; return null; };
-const tabOf = (id) => { for (const w of wins) for (const t of w.tabs) if (t.wcId === id) return t; return null; };
+const cards = (w) => (w.side ? [...w.tabs, w.side.tab] : w.tabs); // karty okna razem z programem w panelu bocznym
+const winOf = (wc) => { for (const w of wins) if (w.ui.webContents === wc || cards(w).some((t) => t.wc === wc)) return w; return null; };
+const tabOf = (id) => { for (const w of wins) for (const t of cards(w)) if (t.wcId === id) return t; return null; };
 const siteOff = (h) => { h = String(h || '').replace(/^www\./, ''); return cfg.off.some((x) => h === x || h.endsWith('.' + x)); };
 const isPage = (u) => /^(https?|file|view-source|blob|data|about):/i.test(u || '');
 
@@ -210,7 +211,7 @@ class Tab {
     });
     wc.on('render-process-gone', (e, d) => { if (d.reason === 'clean-exit' || quitting || this.wcId !== id) return; this.error = { kind: 'crash', code: d.reason, url: this.url }; this.w.place(); ch(); });
     const guard = (e, u, main) => {
-      if (main && this.leaves(u)) { e.preventDefault(); browse([u]); return; }
+      if (main && this.leaves(u)) { e.preventDefault(); this.w.host([u]); return; }
       if (/^https?:/i.test(u)) { const x = main && danger(u); if (x) { e.preventDefault(); this.warn(u, x); } return; }
       if (/^(about|blob|data|view-source):/i.test(u)) return;
       e.preventDefault(); if (!/^file:/i.test(u)) this.external(u);
@@ -219,12 +220,12 @@ class Tab {
     wc.on('will-redirect', (e, u, same, main) => guard(e, u, main));
     wc.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !isPage(e.url) && !e.url.startsWith(PDF_VIEW)) { e.preventDefault(); this.external(e.url); } });
     wc.on('will-prevent-unload', (e) => { if (this.napping) { this.napping = false; this.fade = null; this.awake = Date.now(); return; } // strona ma niezapisaną pracę: zostaje obudzona
-      const r = quitting ? 0 : dialog.showMessageBoxSync(this.w.win, { message: T('Opuścić tę stronę? Wpisane dane mogą przepaść.'), buttons: [T('Opuść'), T('Zostań')], defaultId: 1, cancelId: 1, noLink: true }); if (r === 0) e.preventDefault(); });
+      const r = quitting ? 0 : dialog.showMessageBoxSync(this.w.win, { message: T('Opuścić tę stronę? Wpisane dane mogą przepaść.'), buttons: [T('Opuść'), T('Zostań')], defaultId: 1, cancelId: 1, noLink: true }); if (r === 0) e.preventDefault(); else if (this.w.stay) this.w.stay(); });
     wc.setWindowOpenHandler((d) => {
       if (!/^(https?:|about:blank|blob:)/i.test(d.url) && d.url) { if (!/^(file|data|javascript|chrome):/i.test(d.url)) this.external(d.url); return { action: 'deny' }; }
       if (danger(d.url)) { this.w.add({ url: d.url }); return { action: 'deny' }; }
       // karta zachowuje związek ze stroną, która ją otworzyła – potrzebne np. przy „Zaloguj się przez Google”
-      return { action: 'allow', createWindow: (o) => { const w = this.w.app ? browse([]) : this.w, t = new Tab(w); t.page = ''; t.from = this; t.ses = this.ses; w.tabs.splice(w.tabs.indexOf(this) + 1 || w.tabs.length, 0, t); const c = t.make(o); if (d.disposition !== 'background-tab') w.select(t.id); w.changed(); return c; } };
+      return { action: 'allow', createWindow: (o) => { const w = this.w.host([]), t = new Tab(w); t.page = ''; t.from = this; t.ses = this.ses; w.tabs.splice(w.tabs.indexOf(this) + 1 || w.tabs.length, 0, t); const c = t.make(o); if (d.disposition !== 'background-tab') w.select(t.id); w.changed(); return c; } };
     });
     wc.on('close', () => { if (this.wcId === id && !this.fade) this.w.close(this.id); }); wc.on('destroyed', () => { if (this.dead || this.wcId !== id) return; if (this.fade && this.fade.id === id) { this.nap = this.fade.nap; this.asleep(); } else this.w.close(this.id); });
     wc.on('enter-html-full-screen', () => { this.w.htmlFull = this; this.w.win.setFullScreen(true); this.w.place(); });
@@ -314,7 +315,7 @@ class Tab {
     if (p.isEditable) m.push({ label: T('Wklej'), role: 'paste' }, { label: T('Zaznacz wszystko'), role: 'selectAll' });
     const sel = p.selectionText.trim().replace(/\s+/g, ' ').slice(0, 300); if (sel) add(T('Wyszukaj „{n}”', { n: sel.length > 30 ? sel.slice(0, 30) + '…' : sel }).replace(/&/g, '&&'), () => this.w.add({ url: A.search(sel, cfg.engine), after: this }));
     if (!m.length || (m.length === 1 && m[0].type)) { m.length = 0; add(T('Wstecz'), () => wc.navigationHistory.goBack(), { enabled: wc.navigationHistory.canGoBack() }); add(T('Dalej'), () => wc.navigationHistory.goForward(), { enabled: wc.navigationHistory.canGoForward() }); add(T('Odśwież'), () => wc.reload()); sep(); add(T('Zapisz stronę jako PDF'), () => this.pdf()); add(T('Drukuj'), () => wc.print()); }
-    if (this.w.app) { sep(); add(T('Otwórz w przeglądarce'), () => browse([this.url])); add(T('Utwórz skrót na pulpicie'), () => shortcut(this.w, this.w.app)); }
+    if (this.w.app) { sep(); add(T('Otwórz w przeglądarce'), () => this.w.host([this.url])); add(T('Utwórz skrót na pulpicie'), () => shortcut(this.w, this.w.app)); }
     sep(); add(T('Narzędzia dla programistów'), () => wc.inspectElement(p.x, p.y));
     Menu.buildFromTemplate(m).popup({ window: this.w.win });
   }
@@ -355,14 +356,19 @@ class Win {
     this.win.on('focus', clipFocus); this.win.on('blur', () => clipBlur(this)); this.win.on('resize', () => this.place()); this.win.on('enter-full-screen', () => this.place());
     this.win.on('leave-full-screen', () => { this.userFull = false; if (this.htmlFull && this.htmlFull.wc) this.htmlFull.wc.executeJavaScript('document.exitFullscreen&&document.exitFullscreen()').catch(() => {}); this.htmlFull = null; this.place(); this.changed(); });
     this.win.on('close', (e) => {
-      if (plain(this) && [...wins].filter(plain).length === 1) saveSession(this); if (!this.app) return;
+      if (plain(this) && [...wins].filter(plain).length === 1) saveSession(this); if (this.side && !quitting) { e.preventDefault(); this.leaving = true; this.side.shut(); return; } if (!this.app) return; // program w panelu może mieć niezapisaną pracę
       const b = this.win.getNormalBounds(); programs[this.app.id] = { ...programs[this.app.id], w: b.width, h: b.height }; store.save('programs');
       const t = this.active; if (!quitting && t && t.wc && !t.error && !t.hung && !t.wc.isCrashed()) { e.preventDefault(); t.wc.close({ waitForBeforeUnload: true }); } // program może mieć niezapisaną pracę: najpierw pyta strona, potem znika okno
     });
-    this.win.on('closed', () => { wins.delete(this); for (const t of this.tabs) t.destroy(); for (const [id, a] of asks) if (a.w === this) { asks.delete(id); a.done(null); } if (!this.ui.webContents.isDestroyed()) this.ui.webContents.close({ waitForBeforeUnload: false }); if (priv) { this.ses.clearStorageData().catch(() => {}); for (let i = downloads.length; i--;) if (downloads[i].priv && ![...wins].some((w) => w.priv)) downloads.splice(i, 1); } if (!wins.size) app.quit(); });
+    this.win.on('closed', () => { wins.delete(this); for (const t of cards(this)) t.destroy(); this.side = null; for (const [id, a] of asks) if (a.w === this) { asks.delete(id); a.done(null); } if (!this.ui.webContents.isDestroyed()) this.ui.webContents.close({ waitForBeforeUnload: false }); if (priv) { this.ses.clearStorageData().catch(() => {}); for (let i = downloads.length; i--;) if (downloads[i].priv && ![...wins].some((w) => w.priv)) downloads.splice(i, 1); } if (!wins.size) app.quit(); });
     wins.add(this); this.place();
   }
   get active() { return this.tabs.find((t) => t.id === this.activeId); }
+  host(urls) { if (this.app) return browse(urls); for (const u of urls) this.add({ url: u }); return this; } // okno, w którym otwierają się zwykłe strony
+  panel(p, tab) { // program w panelu bocznym; inny program zastępuje poprzedni
+    if (this.app || this.win.isDestroyed() || !(p = OKNA.clean(p))) return false; if (this.side) { if (this.side.app.id === p.id && this.side.app.url === p.url) { this.side.next = null; if (this.side.tab.wc) this.side.tab.wc.focus(); } else { this.side.next = p; this.side.shut(); } return true; }
+    if (!this.priv) store.set('panel', p); this.side = new Side(this, p); this.side.open(tab); this.changed(); return true;
+  }
   send(name, data) { if (this.ui.webContents.isDestroyed()) return; if (name === 'focus-address' || name === 'find') this.ui.webContents.focus(); this.ui.webContents.send('ui', name, data); }
   add({ url, page, back, after, lazy, title } = {}) {
     if (this.app && this.tabs.length) { const w = browse([]); return w.add({ url, page }); } // okno programu ma jedną stronę, nowe karty idą do przeglądarki
@@ -378,18 +384,43 @@ class Win {
     if (this.activeId === id) this.select(this.tabs[Math.min(i, this.tabs.length - 1)].id); this.changed();
   }
   place() { // widok karty leży nad interfejsem; gdy otwarte jest menu lub okienko, interfejs (przezroczysty) wychodzi na wierzch
-    if (this.win.isDestroyed()) return; const c = this.win.getContentBounds(), a = this.active, full = this.htmlFull && this.htmlFull === a;
+    if (this.win.isDestroyed()) return; const c = this.win.getContentBounds(), a = this.active, full = this.htmlFull && this.htmlFull === a, s = this.side && this.side.tab, sfull = !!s && this.htmlFull === s, all = { x: 0, y: 0, width: c.width, height: c.height };
     this.ui.setBounds({ x: 0, y: 0, width: c.width, height: c.height });
     for (const t of this.tabs) if (t.view) {
-      const on = t === a && !t.page && !t.error; if (t.wc) t.wc.setAudioMuted(!!t.muted || !!t.page);
+      const on = t === a && !t.page && !t.error && !sfull; if (t.wc) t.wc.setAudioMuted(!!t.muted || !!t.page);
       if (!on) { if (t.shown) { t.view.setVisible(false); t.shown = false; } continue; }
-      const r = full ? { x: 0, y: 0, width: c.width, height: c.height } : this.rect; t.view.setBounds({ x: r.x, y: r.y, width: Math.max(1, Math.min(r.width, c.width)), height: Math.max(1, Math.min(r.height, c.height - r.y)) });
+      const r = full ? all : this.rect; t.view.setBounds({ x: r.x, y: r.y, width: Math.max(1, Math.min(r.width, c.width)), height: Math.max(1, Math.min(r.height, c.height - r.y)) });
       if (!t.shown) { this.win.contentView.addChildView(t.view); t.view.setVisible(true); t.shown = true; this.top = ''; }
     }
-    const want = this.over && !full ? 'ui' : 'page'; if (this.top !== want) { this.top = want; this.win.contentView.addChildView(want === 'ui' || !a || !a.shown ? this.ui : a.view); }
+    if (s && s.view) {
+      const r = sfull ? all : this.sideRect, on = !!r && !s.error && !full;
+      if (on) { s.view.setBounds({ x: r.x, y: r.y, width: Math.max(1, Math.min(r.width, c.width - r.x)), height: Math.max(1, Math.min(r.height, c.height - r.y)) }); if (!s.shown) { this.win.contentView.addChildView(s.view); s.view.setVisible(true); s.shown = true; this.top = ''; } } else if (s.shown) { s.view.setVisible(false); s.shown = false; }
+    }
+    const want = this.over && !full && !sfull ? 'ui' : 'page'; if (this.top !== want) { this.top = want; this.win.contentView.addChildView(want === 'ui' || !a || !a.shown ? this.ui : a.view); if (want === 'page' && s && s.shown) this.win.contentView.addChildView(s.view); }
   }
-  changed() { if (this.timer) return; this.timer = setTimeout(() => { this.timer = 0; if (this.win.isDestroyed()) return; const a = this.active; this.win.setTitle(this.app ? this.app.name : (a && !a.page && a.title ? a.title + ' – ' : '') + I18N.APP[lang]); this.send('state', { tabs: this.tabs.map((t) => t.state()), active: this.activeId, full: this.userFull, blocked: cfg.blocked, adblock: cfg.adblock, canReopen: this.closed.length > 0 }); }, 30); }
+  changed() { if (this.timer) return; this.timer = setTimeout(() => { this.timer = 0; if (this.win.isDestroyed()) return; const a = this.active; this.win.setTitle(this.app ? this.app.name : (a && !a.page && a.title ? a.title + ' – ' : '') + I18N.APP[lang]); this.send('state', { side: this.side && this.side.state(), tabs: this.tabs.map((t) => t.state()), active: this.activeId, full: this.userFull, blocked: cfg.blocked, adblock: cfg.adblock, canReopen: this.closed.length > 0 }); }, 30); }
   ask(o) { return new Promise((done) => { if (this.win.isDestroyed()) return done(null); const id = nextId++; asks.set(id, { w: this, done, o: { id, ...o } }); if (this.ready) this.send('ask', { id, ...o }); }); }
+}
+/* Panel boczny: program Paker obok strony. Dla karty z programem udaje okno, więc strona w panelu ma te same zabezpieczenia co zwykła karta, a odnośniki do innych stron idą do kart. */
+class Side {
+  constructor(w, p) { this.main = w; this.app = { ...p, home: pakerHome() + p.url.slice(PROG.HOME.length) }; this.ses = w.ses; this.next = null; this.tab = new Tab(this); this.tab.page = ''; this.tabs = [this.tab]; this.activeId = this.tab.id; }
+  get win() { return this.main.win; } get priv() { return this.main.priv; } get active() { return this.tab; } get userFull() { return this.main.userFull; }
+  get htmlFull() { return this.main.htmlFull; } set htmlFull(t) { this.main.htmlFull = t; } set top(v) { this.main.top = v; }
+  open(x) { const t = this.tab; if (x && /^https?:/.test(x.url) && OKNA.inside(this.app.home, x.url) && x.nap && Array.isArray(x.nap.entries)) { t.url = x.url; t.nap = x.nap; t.zoom = +x.zoom || 0; t.wake(); } else t.go(this.app.home); }
+  place() { this.main.place(); } changed() { this.main.changed(); } send(...a) { this.main.send(...a); } ask(o) { return this.main.ask(o); } select() {}
+  add({ url, page, back } = {}) { return this.main.add({ url, page, back, after: this.main.active }); } host(urls) { return this.main.host(urls); }
+  shut() { const t = this.tab; if (t.wc && !t.error && !t.hung && !t.wc.isCrashed()) t.wc.close({ waitForBeforeUnload: true }); else this.close(); } // najpierw pyta program, bo może mieć niezapisaną pracę
+  stay() { this.next = null; this.main.leaving = false; if (!this.main.tabs.length) this.main.add({ page: 'home' }); }
+  close() {
+    const w = this.main; if (w.side !== this) return; w.side = null; if (w.htmlFull === this.tab) { w.htmlFull = null; w.win.setFullScreen(w.userFull); } this.tab.destroy(); w.top = ''; w.place(); w.changed();
+    if (w.leaving) setImmediate(() => { if (!w.win.isDestroyed()) w.win.close(); }); else if (this.next) w.panel(this.next); else if (w.active && w.active.wc && !w.active.page && !w.active.error) w.active.wc.focus();
+  }
+  state() { const t = this.tab, { id, url, name, icon } = this.app; return { id, url, name, icon, at: t.url, loading: !!t.loading, error: t.error ? t.error.code || t.error.kind : '' }; }
+  key(e, i) { // skróty dotyczące programu działają w panelu, skróty okna i kart jak zwykle, resztę (np. Ctrl+F) dostaje program
+    if (i.type !== 'keyDown') return; const c = (i.control || i.meta) && !i.alt, k = i.key.toLowerCase(), t = this.tab; let f = null;
+    if (c && k === 'w') f = () => this.shut(); else if ((c && k === 'r') || k === 'f5') f = () => reload(t, i.shift); else if (c && k === 'p' && !i.shift) f = () => t.wc && t.wc.print(); else if (c && (k === '=' || k === '+')) f = () => t.setZoom(1); else if (c && k === '-') f = () => t.setZoom(-1); else if (c && k === '0') f = () => t.setZoom(0); else if (k === 'f12' || (c && i.shift && k === 'i')) f = () => t.wc && t.wc.toggleDevTools();
+    if (f) { e.preventDefault(); if (!i.isAutoRepeat || k === '=' || k === '+' || k === '-') f(); } else if ((c && (/^[tnl1-9]$/.test(k) || k === 'tab')) || k === 'f11' || k === 'f6') keys(this.main, e, i);
+  }
 }
 function saveSession(w) { if (VAULT && !vault.unlocked()) return; store.set('session', cfg.restore ? w.tabs.filter((t) => /^https?:/.test(t.url)).map((t) => ({ url: t.url, title: t.title, on: t.id === w.activeId })) : []); }
 function restoreTabs(w) { const s = cfg.restore ? store.get('session', []) : []; let on = null; for (const x of s.slice(0, 100)) if (x && /^https?:/.test(x.url)) { const t = w.add({ lazy: x.url, title: String(x.title || '') }); if (x.on) on = t; } return on || w.tabs.find((t) => t.lazy); }
@@ -397,7 +428,7 @@ function restoreTabs(w) { const s = cfg.restore ? store.get('session', []) : [];
    false = teraz się nie zamykamy: trwa pobieranie, rozmowa z kamerą lub mikrofonem albo otwarte jest okno prywatne, którego z zasady nie zapisujemy. */
 async function keepWork() {
   const open = [...wins].filter((w) => !w.win.isDestroyed());
-  if (liveDownloads.size || open.some((w) => (w.priv && w.tabs.some((t) => /^https?:/.test(t.url))) || w.tabs.some((t) => t.live))) return false;
+  if (liveDownloads.size || open.some((w) => (w.priv && w.tabs.some((t) => /^https?:/.test(t.url))) || cards(w).some((t) => t.live))) return false;
   const normal = open.filter(plain), apps = open.filter((w) => w.app && w.active);
   if (VAULT) { if (vault.unlocked()) { if (normal.length) saveSession(normal[normal.length - 1]); await saveVault(); } }
   else {
@@ -411,8 +442,9 @@ async function keepWork() {
       return { url: t.url, title: t.title, on: t.id === t.w.activeId, zoom: t.zoom, nap: nap && nap.entries.length ? nap : null };
     };
     const windows = []; for (const w of normal) windows.push(await Promise.all(w.tabs.filter((t) => /^https?:/.test(t.url)).map(one)));
+    const panels = []; for (const w of normal) panels.push(w.side && !w.side.tab.error ? { ...w.side.app, tab: await one(w.side.tab) } : null);
     const programs = []; for (const w of apps) programs.push({ ...w.app, tab: await one(w.active) });
-    store.set('wznow', { at: Date.now(), windows, programs });
+    store.set('wznow', { at: Date.now(), windows, panels, programs });
     if (normal.length) saveSession(normal[normal.length - 1]);
     for (const s of [webSession(), fbSession()]) { s.flushStorageData(); await s.cookies.flushStore().catch(() => {}); } await sleepMs(800);
   }
@@ -421,10 +453,11 @@ async function keepWork() {
 function reopenWork(urls) {
   const back = store.get('wznow', {}); if (!Array.isArray(back.windows)) return false;
   const fresh = Date.now() - back.at < 86400e3, list = fresh ? back.windows.filter((x) => Array.isArray(x) && x.length) : [], apps = fresh && Array.isArray(back.programs) ? back.programs.filter((x) => OKNA.clean(x)) : []; store.set('wznow', {}); store.flushAll(); if (!list.length && !apps.length) return false;
+  const panels = Array.isArray(back.panels) ? back.panels : [];
   for (const tabs of list) {
     const w = new Win({ priv: false }); let on = null;
     for (const x of tabs.slice(0, 300)) if (x && /^https?:/.test(x.url)) { const t = w.add({ lazy: x.url, title: String(x.title || '') }); if (x.nap && Array.isArray(x.nap.entries)) { t.nap = x.nap; t.lazy = ''; t.zoom = +x.zoom || 0; } if (x.on) on = t; }
-    if (w.tabs.length) w.select((on || w.tabs[0]).id); else w.add({ page: 'home' });
+    if (w.tabs.length) w.select((on || w.tabs[0]).id); else w.add({ page: 'home' }); const p = panels[back.windows.indexOf(tabs)]; if (p) w.panel(p, p.tab);
   }
   if (urls.length) browse(urls);
   for (const x of apps) openProgram(x, x.tab); return true;
@@ -482,6 +515,7 @@ async function shortcut(w, x) {
 
 /* ───── skróty klawiszowe ───── */
 function keys(w, e, i) {
+  if (w.key) return w.key(e, i); // program w panelu bocznym
   if (i.type !== 'keyDown' || w.win.isDestroyed()) return; const c = i.control || i.meta, s = i.shift, a = w.active, k = i.key.toLowerCase(), wc = a && !a.page && a.wc;
   let f = null;
   if (c && !i.alt) {
@@ -516,6 +550,8 @@ const COMMANDS = {
   hello: (w, l) => { w.ready = true; setTimeout(() => { for (const a of asks.values()) if (a.w === w) w.send('ask', a.o); }, 0); if (I18N.CODES.includes(l)) lang = l; w.changed(); return { engines: Object.fromEntries(Object.entries(A.ENGINES).map(([k, v]) => [k, v[0]])), cfg: publicCfg(), downloads: publicDownloads(w.priv), update: updateTo, version: app.getVersion() }; },
   lang: (w, l) => { if (I18N.CODES.includes(l)) lang = l; for (const x of wins) x.changed(); },
   rect: (w, r) => { if (r && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k]) && r[k] >= 0 && r[k] < 20000)) { const z = w.ui.webContents.getZoomFactor(); w.rect = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v * z)])); w.place(); } },
+  sideRect: (w, r) => { const ok = r && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k]) && r[k] >= 0 && r[k] < 20000) && r.width > 0 && r.height > 0, z = w.ui.webContents.getZoomFactor(); w.sideRect = ok ? { x: Math.round(r.x * z), y: Math.round(r.y * z), width: Math.round(r.width * z), height: Math.round(r.height * z) } : null; w.place(); },
+  side: (w, p) => w.panel(p === true ? OKNA.clean(store.get('panel', {})) || programOf('notepad') : p), sideClose: (w) => { if (w.side) { w.side.next = null; w.side.shut(); } }, sideFocus: (w) => { const t = w.side && w.side.tab; if (t && t.wc && !t.error) t.wc.focus(); }, sideReload: (w) => { if (w.side) reload(w.side.tab); },
   over: (w, on) => { w.over = !!on; w.place(); if (on) w.ui.webContents.focus(); },
   focus: (w) => w.ui.webContents.focus(),
   page: (w) => { const a = w.active; if (a && a.wc && !a.page && !a.error) a.wc.focus(); },
@@ -530,7 +566,7 @@ const COMMANDS = {
   openIn: (w, id, app) => { const d = downloads.find((x) => x.id === id); if (d && d.state === 'done' && PROG.forFile(d.path).includes(app)) return openIn(w, d.path, app); },
   pdfIn: (w, app) => { const t = w.active; if (t && t.wc && !t.page && ['pdf-reader', 'pdf-editor'].includes(app)) return pdfIn(w, t, app); },
   program: (w, p) => !!openProgram(p), shortcut: (w, p) => shortcut(w, p),
-  programMenu: (w, p) => { if (!OKNA.clean(p)) return; Menu.buildFromTemplate([{ label: T('Otwórz w nowej karcie'), click: () => w.add({ url: p.url, after: w.active }) }, ...(w.priv ? [] : [{ label: T('Otwórz w osobnym oknie'), click: () => openProgram(p) }]), { type: 'separator' }, { label: T('Utwórz skrót na pulpicie'), click: () => shortcut(w, p) }]).popup({ window: w.win }); },
+  programMenu: (w, p) => { if (!OKNA.clean(p)) return; Menu.buildFromTemplate([{ label: T('Otwórz w nowej karcie'), click: () => w.add({ url: p.url, after: w.active }) }, { label: T('Otwórz w panelu bocznym'), click: () => w.panel(p) }, ...(w.priv ? [] : [{ label: T('Otwórz w osobnym oknie'), click: () => openProgram(p) }]), { type: 'separator' }, { label: T('Utwórz skrót na pulpicie'), click: () => shortcut(w, p) }]).popup({ window: w.win }); },
   mark: (w) => mark(w), window: (w, priv) => { openWindow({ priv: !!priv }); }, full: (w) => toggleFull(w),
   print: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.print(); }, pdf: (w) => { if (w.active) return w.active.pdf(); }, devtools: (w) => { const t = w.active; if (t && t.wc && !t.page) t.wc.openDevTools(); }, zoom: (w, s) => { if (w.active && [-1, 0, 1].includes(s)) w.active.setZoom(s); },
   find: (w, s, o) => { const t = w.active; if (!t || !t.wc) return; if (!s) t.wc.stopFindInPage('clearSelection'); else t.wc.findInPage(String(s).slice(0, 500), { forward: !o || o.forward !== false, findNext: !!(o && o.first) }); },
