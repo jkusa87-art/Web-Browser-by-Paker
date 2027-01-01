@@ -4,6 +4,7 @@ Copyright © 2026 PakerSoft (pakersoft.com). Licencja GNU GPL v3 (`LICENSE.txt`)
 
 Składniki obce / Third-party components:
 - Electron (MIT) i Chromium (BSD-3-Clause i inne; pełna lista w pliku `LICENSES.chromium.html` obok programu)
+- wersja na starsze Windows: electron-legacy (BSD-3-Clause; Electron: MIT), https://github.com/Alex313031/electron-legacy
 - adblock-rust (MPL-2.0), https://github.com/brave/adblock-rust, silnik blokady, bez zmian; most w `desktop/native/`
 - neon, serde, regex, cssparser, selectors i inne biblioteki Rust (MIT, Apache-2.0, MPL-2.0; lista w `desktop/native/Cargo.lock`)
 - listy i skrypty Brave: https://github.com/brave/adblock-lists i https://github.com/brave/adblock-resources (MPL-2.0)

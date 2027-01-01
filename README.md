@@ -81,7 +81,7 @@ Coś nie działa albo czegoś brakuje? **[Napisz albo nagraj wiadomość głosow
 Przeglądarka na silniku Chromium z wbudowaną blokadą reklam. Bez konta.
 
 ## Co potrafi
-- blokuje reklamy i skrypty śledzące otwartym silnikiem adblock-rust, z którego korzysta też Brave, z listami uBlock Origin, EasyList, Brave, AdGuard i polskimi (odświeżane same), z licznikiem i wyłącznikiem dla pojedynczej strony,
+- blokuje reklamy i skrypty śledzące z list filtrów, także polskich (odświeżane same), z licznikiem i wyłącznikiem dla pojedynczej strony,
 - **chroni przed oszustwami:** zatrzymuje strony z listy CERT Polska i list oszustów, rozpoznaje podrobione OLX, Allegro, InPost, banki i urzędy, fałszywe inwestycje, fałszywą pomoc techniczną i „fałszywą CAPTCHĘ”, a polecenie podrzucone do schowka usuwa,
 - **pilnuje Facebooka i komunikatorów:** posty sponsorowane na Facebooku i Instagramie (a także w Threads, X, LinkedIn, Reddit i TikTok) znikają całkowicie, zakrywa wpisy wyglądające na fałszywe inwestycje, ostrzega przy prośbach o BLIK i pieniądze (Messenger, WhatsApp, Telegram, OLX, Vinted) i zatrzymuje wysłanie kodu BLIK, dopóki go nie potwierdzisz,
 - **utrudnia kradzież sesji:** ostrzega przed programami od nieznanego wydawcy, nie pozwala czytać ciasteczek przez port debugowania i ma sejf logowania zaszyfrowany hasłem,
@@ -102,10 +102,10 @@ Karta nieużywana przez 30 minut (na słabszym sprzęcie przez 10) oddaje pamię
 
 ## Wersja przenośna i starsze systemy
 - **Przenośna** (`Web-Browser-Portable.zip`): bez instalacji, zakładki, hasła, ustawienia i pobrane pliki zostają w folderze programu.
-- **Starsze systemy** (`Web-Browser-Old-Windows.exe` i wersja przenośna): Windows 7, 8 i 8.1, także 32-bit; Windows XP SP3 i Vista na próbę. Działa na nieoficjalnym silniku [electron-legacy](https://github.com/Alex313031/electron-legacy). Stary Windows nie dostaje już poprawek bezpieczeństwa, więc do banku loguj się na nowszym urządzeniu.
+- **Starsze systemy** (`Web-Browser-Old-Windows.exe` i wersja przenośna): Windows 7, 8 i 8.1, także 32-bit; Windows XP SP3 i Vista na próbę. Działa na nieoficjalnym, starszym silniku. Stary Windows nie dostaje już poprawek bezpieczeństwa, więc do banku loguj się na nowszym urządzeniu.
 
 ## Wersja na Androida
-Ma silnik Firefoksa (GeckoView) i wbudowany uBlock Origin, a do tego te same ostrzeżenia przed oszustwami, osobny Facebook, szyfrowany DNS, tryb rodzinny, zakładki, historię, karty prywatne i pobieranie. Ma też własny menedżer haseł, taki sam jak na komputerze, z odblokowaniem odciskiem palca. Hasła z komputera i telefonu nie łączą się same: przenosi się je plikiem CSV. Zamiast niego można używać menedżera z telefonu (np. Google albo Bitwarden).
+Ma silnik Firefoksa i wbudowaną blokadę reklam, a do tego te same ostrzeżenia przed oszustwami, osobny Facebook, szyfrowany DNS, tryb rodzinny, zakładki, historię, karty prywatne i pobieranie. Ma też własny menedżer haseł, taki sam jak na komputerze, z odblokowaniem odciskiem palca. Hasła z komputera i telefonu nie łączą się same: przenosi się je plikiem CSV. Zamiast niego można używać menedżera z telefonu (np. Google albo Bitwarden).
 
 ## Czego jeszcze nie ma
 - synchronizacji między urządzeniami i importu zakładek,
