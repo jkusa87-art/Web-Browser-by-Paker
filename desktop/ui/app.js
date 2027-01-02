@@ -88,6 +88,7 @@ $('key').onclick = async () => {
 const openSettings = () => { const b = $('paker-settings'); if (b) b.click(); }; window.closeTop = () => { if (!$('ask').hidden) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true; } const s = $('paker-set'); if (s) { s.querySelector('.ps-x').click(); return true; } if (popFor) { closePop(); return true; } if (!$('sugg').hidden) { $('sugg').hidden = true; return true; } if (!$('find').hidden) { closeFind(); return true; } return false; };
 /* Instrukcje z pakersoft.com w nowej karcie; temat pasuje do otwartej strony programu (kolejność: pomoc/zrodla/web-browser.py). */
 const howTo = () => app.call('open', `https://pakersoft.com/pomoc/?app=web-browser&g=${act().page === 'passwords' ? 3 : window.PRIVATE ? 4 : 0}&lang=${window.LANG}&theme=${document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'}`);
+window.PakerGuide = () => howTo(); // pozycja w menu ustawień
 $('menu').onclick = () => { const t = act(), page = !!t.page || !!t.error; openPop($('menu'), [
   S.update && mi('gift', T('Jest nowa wersja: {n}', { n: S.update }), () => app.call('open', S.cfg.own ? 'https://github.com/jkusa87-art/Web-Browser-by-Paker/releases/latest' : 'https://pakersoft.com/?app=web-browser')), S.update && el('hr'),
   window.ANDROID && !t.page && mi('fwd', T('Dalej'), () => app.call('forward'), '', !t.forward), window.ANDROID && !t.page && mi('rel', T('Odśwież'), () => app.call('reload')), window.ANDROID && !t.page && el('hr'),
