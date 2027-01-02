@@ -71,6 +71,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val TAG = "PakerWeb"
+        private var goneAt = -60_000L
         private var runtime: GeckoRuntime? = null
         private var ublock: WebExtension? = null
         private var guard: WebExtension? = null
@@ -122,7 +123,16 @@ class MainActivity : Activity() {
         stage.addView(gecko, FrameLayout.LayoutParams(1, 1)); stage.addView(web, FrameLayout.LayoutParams(fill, fill)); gecko.visibility = View.GONE
         web.setBackgroundColor(Color.TRANSPARENT); web.overScrollMode = View.OVER_SCROLL_NEVER
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowContentAccess = false; textZoom = 100; setNeedInitialFocus(false) /* bez tego WebView po użyciu pilota przeskakuje na pierwszy element i czyści pasek adresu */; setSupportZoom(false) }
-        web.webViewClient = object : WebViewClient() { override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean = r.url.scheme != "file" }
+        web.webViewClient = object : WebViewClient() {
+            /* Gdy systemowi zabraknie pamięci, zamyka proces strony. Bez tej obsługi Android zamykał wtedy cały program. */
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                android.util.Log.w("PakerWeb", "WebView renderer gone, crash=" + detail.didCrash())
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                started = false; gone = true; if (onScreen) window.decorView.post { revive() }
+                return true
+            }
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean = r.url.scheme != "file"
+        }
         web.webChromeClient = object : WebChromeClient() { override fun onConsoleMessage(m: ConsoleMessage): Boolean { if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.e(TAG, "okno: " + m.message()); return true } }
         web.addJavascriptInterface(Native(), "PakerNative"); web.addJavascriptInterface(PakerFolder.Js(this), "PakerFolderAndroid")
         val outer = FrameLayout(this); outer.addView(PakerEdge.wrap(this, stage), FrameLayout.LayoutParams(fill, fill))
@@ -137,6 +147,17 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { back() }
         engine(); link(intent); web.loadUrl("file:///android_asset/ui/index.html")
     }
+
+    private var gone = false
+    /** Okno od nowa: od razu, gdy je widać, a w tle dopiero po powrocie. */
+    private fun revive() {
+        if (!gone || isFinishing || isDestroyed) return
+        gone = false; val now = android.os.SystemClock.elapsedRealtime(); val again = now - goneAt < 10_000; goneAt = now
+        if (again) finish() else recreate() // pada raz za razem: nie kręcimy się w kółko
+    }
+    private var onScreen = false
+    override fun onStart() { super.onStart(); onScreen = true; if (gone) window.decorView.post { revive() } }
+    override fun onStop() { onScreen = false; super.onStop() }
 
     /** Telewizor albo przystawka: bez ekranu dotykowego, sterowanie pilotem. */
     private val tv by lazy { val c = resources.configuration; (c.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION || c.touchscreen == android.content.res.Configuration.TOUCHSCREEN_NOTOUCH || !packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) || intent.getBooleanExtra("tv", false) }
@@ -157,11 +178,12 @@ class MainActivity : Activity() {
         return true
     }
 
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); link(i) }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); if (!gone) link(i) } // po braku pamięci adres otworzy nowe okno
     private fun link(i: Intent?) {
         val u = when (i?.action) { Intent.ACTION_VIEW -> i.dataString; Intent.ACTION_WEB_SEARCH -> i.getStringExtra("query"); Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)?.let { t -> Regex("https?://\\S+").find(t)?.value ?: t }; else -> null } ?: return
         if (i?.flags?.and(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || u.length > 8000) return
-        if (started) event("intent", json("url" to u)) else pending = u
+        if (i?.getBooleanExtra("paker.otwarte", false) == true) return // okno wczytane od nowa nie otwiera tego samego adresu drugi raz
+        i?.putExtra("paker.otwarte", true); if (started) event("intent", json("url" to u)) else pending = u
     }
     @Deprecated("Deprecated in Java") @SuppressLint("MissingSuperCall") override fun onBackPressed() { back() }
     private fun back() { val f = tabs[fullTab]; if (f != null) f.session.exitFullScreen() else event("back") }
